@@ -701,7 +701,7 @@ body.on-home .logo .wm-o{animation:wm-glow 1.5s ease-in-out infinite}
 
   <section class="center" id="upload-center" hidden=""></section>
 
-  <footer>ACCELA ONE · v5.0<span class="ft-sep"> · </span><span class="ft-by">Developed &amp; maintained by <b class="ft-name">Mashfiq</b>, Product Executive, MKT, Renata PLC</span></footer>
+  <footer>ACCELA ONE · v5.1<span class="ft-sep"> · </span><span class="ft-by">Developed &amp; maintained by <b class="ft-name">Mashfiq</b>, Product Executive, MKT, Renata PLC</span></footer>
 
   <div class="modal" id="admin" hidden="">
     <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="admin-title">
@@ -2784,12 +2784,16 @@ function prSetupCheck(X, buf) {
 }
 
 
-// ================= PATHFINDER (v2.9) · "Guiding your way to target" =================
+// ================= PATHFINDER (v2.9 · RSM level v5.1) · "Guiding your way to target" =================
 // First block on the home page. Field Force view: pick a DSM (team to-do) and optionally a PSO (own to-do).
 // Pulls from the hubs already in the portal: Field Force Sales (targets), Power Brand Tracker (Top-12 brands),
 // 4P Mirror (Rx share, latest file, type-1 Rx, Top-12 molecules) and Prescriber Hub (P1 doctors, 2026 to date).
 // Head Office view and DSI come later.
-state.pfMode = "ff"; state.pfDsm = ""; state.pfPso = "";
+state.pfMode = "ff"; state.pfRsm = ""; state.pfDsm = ""; state.pfPso = "";
+// v5.1: the selection is a scope { rsm, dsm, pso }; RSM membership comes from the team line-up (rsmOf)
+const pfS = () => ({ rsm: LINEUP ? state.pfRsm : "", dsm: state.pfDsm, pso: state.pfPso });
+const pfIn = (S, pc, dc) => (!S.pso || pc === S.pso) && (!S.dsm || dc === S.dsm) && (!S.rsm || rsmOf(pc, dc) === S.rsm);
+const pfLevel = (S) => (S.pso ? "pso" : S.dsm ? "dsm" : S.rsm ? "rsm" : "all");
 const PF_N = () => (state.pfPso ? 3 : 5);          // items per list: 3 for a PSO, 5 for a DSM
 const PF_NB = () => Math.max(5, PF_N());          // brand / Rx lists: at least 5
 const pfTk = (n) => "Tk " + tk(Math.max(0, n));
@@ -2797,9 +2801,9 @@ const pfPct = (a) => (isFinite(a) ? Math.round(a) + "%" : "–");
 const pfMonthBadge = (label, running) => `<span class="pf-src">${esc(label)}${running ? " · running" : ""}</span>`;
 
 // ---- targets (Field Force Sales, latest month) ----
-function pfTargets(dsm, pso) {
+function pfTargets(S) {
   const m = dataFor(LATEST); if (!m) return null;
-  const rows = m.psos.filter((p) => p.d === dsm && (!pso || p.p === pso));
+  const rows = m.psos.filter((p) => pfIn(S, p.p, p.d));
   if (!rows.length) return null;
   const ctx = isRunning(LATEST) ? dsiCtx(m, LATEST) : null;
   const codes = new Set(rows.map((p) => p.p));
@@ -2809,9 +2813,9 @@ function pfTargets(dsm, pso) {
   return { m, rows, ctx, all: sum(CATS[0]), pri: sum(CATS[1]), t12: sum(CATS[2]) };
 }
 // ---- Top-12 brands (Power Brand Tracker, latest month) ----
-function pfBrands(dsm, pso) {
+function pfBrands(S) {
   const m = PB_LATEST && pbData(PB_LATEST); if (!m) return null;
-  const mine = m.psos.filter((p) => (!dsm || p.d === dsm) && (!pso || p.p === pso));
+  const mine = m.psos.filter((p) => pfIn(S, p.p, p.d));
   if (!mine.length) return null;
   const list = m.brands.map((b, i) => {
     const S = (rows) => rows.reduce((a, p) => a + (p.v[2 * i] || 0), 0), B = (rows) => rows.reduce((a, p) => a + (p.v[2 * i + 1] || 0), 0);
@@ -2821,12 +2825,12 @@ function pfBrands(dsm, pso) {
   return { m, list };
 }
 // ---- Rx to build (4P Mirror: latest file, type-1 Rx, Top-12 molecules) ----
-function pfRx(dsm, pso) {
+function pfRx(S) {
   if (!RX) return null;
   const top = rxTopSet(), g = new Map();
   RX.rows.forEach((r) => {
     if (r[0] !== 1) return;
-    const ps = RXD.pso[r[5]]; if (ps[1] !== dsm || (pso && ps[0] !== pso)) return;
+    const ps = RXD.pso[r[5]]; if (!pfIn(S, ps[0], ps[1])) return;
     const ing = RXD.ing[r[4]]; if (!top.has(String(ing).toUpperCase())) return;
     let x = g.get(ing); if (!x) { x = { ing, tot: 0, rnt: 0, comps: new Map() }; g.set(ing, x); }
     x.tot++; if (r[6] === RX_RNT) x.rnt++; else x.comps.set(r[6], (x.comps.get(r[6]) || 0) + 1);
@@ -2857,15 +2861,23 @@ const PF_BRAND_ING = { ALKANON: "NABUMETONE", SALTICA: "FLUTICASONE+SALMETEROL",
 const pfIngBrand = (ing) => { const u = String(ing).trim().toUpperCase(); return Object.keys(PF_BRAND_ING).find((b) => PF_BRAND_ING[b] === u) || ""; };
 state.pfBrand = ""; state.pfFPris = [1, 2]; state.pfFMore = false;
 const PF_F_SHOW = 10;
-function pfFocus(dsm, pso, brand) {
+function pfFocus(S, brand) {
   if (!PRX || !brand) return null;
-  const D = PR.dict, ing = PF_BRAND_ING[brand], iI = ing ? D.ing.indexOf(ing) : -1;
+  const D = PR.dict, ing = PF_BRAND_ING[brand], iI = ing ? D.ing.indexOf(ing) : -1, dsm = S.dsm, pso = S.pso;
   const dI = D.dsm.findIndex((x) => x[0] === dsm), pI = pso ? D.pso.indexOf(pso) : -1;
   if (iI < 0 || (dsm && dI < 0) || (pso && pI < 0)) return { ing, list: [], all: 0 };
-  const scope = PRX.rows.filter((r) => (!dsm || r.dsm === dI) && r.ing === iI && (!pso || r.psos.has(pI)) && r.t26 + r.t25 > 0);
+  const inR = (r) => !S.rsm || [...r.psos].some((p) => rsmOf(D.pso[p], D.dsm[r.dsm][0]) === S.rsm);
+  const scope = PRX.rows.filter((r) => (!dsm || r.dsm === dI) && r.ing === iI && (!pso || r.psos.has(pI)) && r.t26 + r.t25 > 0 && inR(r));
   const list = scope.filter((r) => state.pfFPris.includes(r.pri)).sort((a, b) => a.pri - b.pri || b.c26 - a.c26 || b.t26 - a.t26);
   const cnt = { 1: 0, 2: 0, 3: 0, 4: 0 }; scope.forEach((r) => cnt[r.pri]++);
   return { ing, list, all: scope.length, cnt };
+}
+// ---- DSM teams pulling the region back (RSM view): biggest All Products gap ----
+function pfTeams(T) {
+  const by = new Map(); T.rows.forEach((p) => (by.get(p.d) || by.set(p.d, []).get(p.d)).push(p));
+  return [...by.entries()].map(([d, rows]) => { const sum = (c) => rows.reduce((a, p) => { const [x, y] = c.get(p); return [a[0] + (x || 0), a[1] + (y || 0)]; }, [0, 0]);
+    const [s, b] = sum(CATS[0]), [ps, pb] = catAvail(T.m, CATS[1]) ? sum(CATS[1]) : [NaN, NaN];
+    return { d, n: rows.length, s, b, a: b > 0 ? (s / b) * 100 : NaN, left: b - s, pa: pb > 0 ? (ps / pb) * 100 : NaN }; });
 }
 // ---- PSOs dragging the team (DSM view): biggest All Products gap ----
 function pfDragging(T) {
@@ -2906,21 +2918,31 @@ function pfTargetTiles(T) {
 }
 
 function pfBody() {
-  const dsm = state.pfDsm, pso = state.pfPso, n = PF_N(), nb = PF_NB();
-  if (!dsm) return `<div class="pf-start"><b>Pick your DSM code to begin.</b><span>The team's to-do list appears first; pick a PSO code for that PSO's own list.</span></div>`;
-  const T = pfTargets(dsm, pso), B = pfBrands(dsm, pso), X = pfRx(dsm, pso);
-  const who = pso ? (T && T.rows[0] ? `${esc(T.rows[0].n)} · ${esc(pso)}` : esc(pso)) : `${esc(dsm)} team · ${esc(DATA.dsms[dsm] || "")}`;
+  const S = pfS(), dsm = S.dsm, pso = S.pso, lv = pfLevel(S), n = PF_N(), nb = PF_NB();
+  if (lv === "all") return `<div class="pf-start"><b>Pick ${LINEUP ? "an RSM or " : ""}your DSM code to begin.</b><span>${LINEUP ? "An RSM shows the region's to-do list; a DSM the team's; " : "The team's to-do list appears first; "}pick a PSO code for that PSO's own list.</span></div>`;
+  const T = pfTargets(S), B = pfBrands(S), X = pfRx(S);
+  const unit = { pso: "you", dsm: "team", rsm: "region" }[lv];
+  const who = pso ? (T && T.rows[0] ? `${esc(T.rows[0].n)} · ${esc(pso)}` : esc(pso)) : dsm ? `${esc(dsm)} team · ${esc(DATA.dsms[dsm] || "")}` : `${esc(S.rsm)} region · ${esc(rsmName(S.rsm))}`;
   const ffRun = isRunning(LATEST), pbRun = pbRunning(PB_LATEST);
-  let h = `<div class="pf-who"><div><span class="pf-eyebrow">${pso ? "PSO to-do list" : "DSM team to-do list"}</span><h3>${who}</h3></div>
+  let h = `<div class="pf-who"><div><span class="pf-eyebrow">${{ pso: "PSO to-do list", dsm: "DSM team to-do list", rsm: "RSM region to-do list" }[lv]}</span><h3>${who}</h3>${lv === "rsm" && T ? `<p class="pf-who-sc">${new Set(T.rows.map((p) => p.d)).size} DSM teams · ${T.rows.length} PSOs</p>` : ""}</div>
     ${pfMonthBadge(`${monthLabel(LATEST)} · ${upToText(LATEST)}`, false)}</div>`;
 
   // 1 · target
-  h += pfCard("target", pso ? "My target" : "Team target", `Field Force Sales · ${monthLabel(LATEST)}${ffRun ? " (running)" : ""}`,
+  h += pfCard("target", { pso: "My target", dsm: "Team target", rsm: "Region target" }[lv], `Field Force Sales · ${monthLabel(LATEST)}${ffRun ? " (running)" : ""}`,
     T ? pfTargetTiles(T) : pfEmpty("No sales figures for this selection in the latest month."), `data-pfgo="ffs"`, "wide");
 
   const cards = [];
+  // 2 · DSM teams pulling the region back (RSM only)
+  if (lv === "rsm" && T) {
+    const tm = pfTeams(T), dr = tm.filter((x) => x.left > 0).sort((a, b) => b.left - a.left).slice(0, n), ok = tm.filter((x) => x.b > 0 && x.left <= 0).length;
+    cards.push(pfCard("team", "DSMs pulling the region back", `Biggest Tk gap to All Products budget · ${ok} of ${tm.length} teams at 100%+`,
+      dr.length ? `<ol class="pf-list">${dr.map((x) => `<li><button class="pf-row" data-pfbd="${esc(x.d)}">
+        <span class="pf-main"><b>${esc(x.d)} · ${esc(DATA.dsms[x.d] || "")}</b><small>${x.n} PSOs · All ${pfPct(x.a)}${isFinite(x.pa) ? ` · Priority ${pfPct(x.pa)}` : ""}</small></span>
+        <span class="pf-val ${pfTone(x.a)}">${pfTk(x.left)}<small>left</small></span></button></li>`).join("")}</ol><p class="pf-tap">Tap a team to open its to-do list</p>` : pfEmpty("Every DSM team has reached the All Products budget."),
+      `data-pfgo="ffs"`));
+  }
   // 2 · PSOs dragging (DSM only)
-  if (!pso && T) {
+  if (lv === "dsm" && T) {
     const dr = pfDragging(T).slice(0, n);
     cards.push(pfCard("team", "PSOs pulling the team back", "Biggest Tk gap to All Products budget",
       dr.length ? `<ol class="pf-list">${dr.map((x) => `<li><button class="pf-row" data-pfpso="${esc(x.p.p)}">
@@ -2932,20 +2954,20 @@ function pfBody() {
   const push = B ? B.list.filter((x) => x.b > 0 && x.left > 0).sort((a, b) => b.left - a.left).slice(0, nb) : [];
   const slip = B ? B.list.filter((x) => x.b > 0 && isFinite(x.nat) && x.a < x.nat).sort((a, b) => (b.nat - b.a) - (a.nat - a.a)).slice(0, nb) : [];
   const cand = [...push, ...slip].map((x) => x.brand).concat(Object.keys(PF_BRAND_ING)).filter((x) => PF_BRAND_ING[x]);
-  const fb = PF_BRAND_ING[state.pfBrand] ? state.pfBrand : cand.find((x) => { const F = pfFocus(dsm, pso, x); return F && F.list.length; }) || cand[0];
+  const fb = PF_BRAND_ING[state.pfBrand] ? state.pfBrand : cand.find((x) => { const F = pfFocus(S, x); return F && F.list.length; }) || cand[0];
   const on = (brand) => (brand === fb ? " on" : "");
   const tapHint = `<p class="pf-tap">Tap a brand to see its Focus Doctors below</p>`;
   // 3 · brands to push
   if (B) {
-    cards.push(pfCard("up", pso ? "Brands to push" : "Brands to work on", `Top-12 brands with the biggest Tk gap · ${monthLabel(PB_LATEST)}${pbRun ? " (running)" : ""}`,
+    cards.push(pfCard("up", pso ? "Brands to push" : lv === "rsm" ? "Region's brands to work on" : "Brands to work on", `Top-12 brands with the biggest Tk gap · ${monthLabel(PB_LATEST)}${pbRun ? " (running)" : ""}`,
       push.length ? `<ol class="pf-list">${push.map((x) => `<li><button class="pf-row${on(x.brand)}" data-pffocus="${esc(x.brand)}" aria-pressed="${x.brand === fb}">
         <span class="pf-main"><b>${esc(x.brand)}</b><small>${pfPct(x.a)} of budget · national ${pfPct(x.nat)}</small></span>
         <span class="pf-val ${pfTone(x.a)}">${pfTk(x.left)}<small>left</small></span></button></li>`).join("")}</ol>${tapHint}` : pfEmpty("Every Top-12 brand has reached its budget."),
       `data-pfgo="pbt"`));
     // 4 · brands slipping: furthest behind the national achievement for that brand
-    cards.push(pfCard("down", pso ? "Brands slipping" : "Team's weakest brands", "Furthest behind the national achievement",
+    cards.push(pfCard("down", pso ? "Brands slipping" : lv === "rsm" ? "Region's weakest brands" : "Team's weakest brands", "Furthest behind the national achievement",
       slip.length ? `<ol class="pf-list">${slip.map((x) => `<li><button class="pf-row${on(x.brand)}" data-pffocus="${esc(x.brand)}" aria-pressed="${x.brand === fb}">
-        <span class="pf-main"><b>${esc(x.brand)}</b><small>${pso ? "you" : "team"} ${pfPct(x.a)} · national ${pfPct(x.nat)}</small></span>
+        <span class="pf-main"><b>${esc(x.brand)}</b><small>${unit} ${pfPct(x.a)} · national ${pfPct(x.nat)}</small></span>
         <span class="pf-val bad">−${Math.round(x.nat - x.a)}<small>pts</small></span></button></li>`).join("")}</ol>${tapHint}` : pfEmpty("At or above the national achievement on every Top-12 brand."),
       `data-pfgo="pbt"`));
   }
@@ -2961,21 +2983,22 @@ function pfBody() {
   }
   // 6 · Focus Doctors: landscape list for the focus brand
   h += `<div class="pf-grid">${cards.join("")}</div>`;
-  return h + pfFocusCard(dsm, pso, fb, B);
+  return h + pfFocusCard(S, fb, B);
 }
 
-function pfFocusCard(dsm, pso, fb, B) {
+function pfFocusCard(S, fb, B) {
+  const dsm = S.dsm, pso = S.pso;
   const brands = B ? B.list.map((x) => x.brand).filter((b) => PF_BRAND_ING[b]) : Object.keys(PF_BRAND_ING);
   const chips = `<div class="pf-bchips" role="group" aria-label="Brand">${brands.map((b) => `<button class="pf-bchip${b === fb ? " on" : ""}" data-pffocus="${esc(b)}" aria-pressed="${b === fb}">${esc(b)}</button>`).join("")}</div>`;
   if (!PRX) return pfCard("doc", "Focus Doctors", "Upload the Prescriber setup file to see doctors by brand", chips + pfEmpty("No prescriber data yet."), "", "wide pf-focus");
-  const F = pfFocus(dsm, pso, fb), ing = PF_BRAND_ING[fb];
+  const F = pfFocus(S, fb), ing = PF_BRAND_ING[fb];
   const bx = B && B.list.find((x) => x.brand === fb);
   const priBtns = `<div class="pf-pris" role="group" aria-label="Priority">${[1, 2, 3, 4].map((p) => `<button class="prchip p${p} ${state.pfFPris.includes(p) ? "on" : "off"}" data-pfpri="${p}" aria-pressed="${state.pfFPris.includes(p)}">${PR_PRI[p]} · ${F.cnt ? F.cnt[p] : 0}</button>`).join("")}</div>`;
   const CAP = 300, list = state.pfFMore ? F.list.slice(0, CAP) : F.list.slice(0, PF_F_SHOW);
   const D = PR.dict, team = !pso;
   const row = (r, i) => { const d = prDoc(r.doc), sg = PR_SEG[r.seg];
     const psos = !team ? "" : dsm ? [...r.psos].map((p) => D.pso[p]).filter((c) => (dataFor(LATEST) || { psos: [] }).psos.some((q) => q.p === c && q.d === dsm)).sort().join(", ")
-      : `${D.dsm[r.dsm][0]} · ${[...r.psos].map((p) => D.pso[p]).sort().join(", ")}`;
+      : `${D.dsm[r.dsm][0]} · ${[...r.psos].map((p) => D.pso[p]).filter((c) => !S.rsm || rsmOf(c, D.dsm[r.dsm][0]) === S.rsm).sort().join(", ")}`;
     return `<tr data-prdoc="${r.doc}" tabindex="0">
       <td class="pf-fi">${i + 1}</td>
       <td class="pf-fdoc"><b>${esc(d[1])}</b><small>${esc(d[3] || "—")}</small></td>
@@ -2990,7 +3013,7 @@ function pfFocusCard(dsm, pso, fb, B) {
       <thead><tr><th>#</th><th>Doctor · chamber</th><th>Speciality</th><th>Priority · action</th><th class="num">${esc(prTitle(ing))} Rx</th><th class="num">${esc(fb)} Rx</th><th class="num">To competitors</th><th>Why this doctor</th>${team ? `<th>${dsm ? "PSO" : "DSM · PSO"}</th>` : ""}</tr></thead>
       <tbody>${list.map(row).join("")}</tbody></table></div>
       ${F.list.length > PF_F_SHOW ? `<button class="pf-fmore" data-pffmore>${state.pfFMore ? "Show top " + PF_F_SHOW + " only" : F.list.length > CAP ? `Show top ${CAP} of ${F.list.length} doctors` : `Show all ${F.list.length} doctors`}</button>` : ""}`
-    : pfEmpty(F.all ? `No ${state.pfFPris.map((p) => "P" + p).join(" / ")} doctors for ${esc(fb)} here. Turn on another priority above.` : `No ${esc(prTitle(ing))} prescriptions recorded for this ${pso ? "PSO" : dsm ? "team" : "selection"} in ${esc(PRX.period)}.`);
+    : pfEmpty(F.all ? `No ${state.pfFPris.map((p) => "P" + p).join(" / ")} doctors for ${esc(fb)} here. Turn on another priority above.` : `No ${esc(prTitle(ing))} prescriptions recorded for this ${pso ? "PSO" : dsm ? "team" : S.rsm ? "region" : "selection"} in ${esc(PRX.period)}.`);
   const sub = `${esc(fb)} · ${esc(prTitle(ing))} · type-1 Rx, ${esc(PRX.period)}${bx && bx.b > 0 ? ` · sales ${pfPct(bx.a)} of budget${bx.left > 0 ? `, ${pfTk(bx.left)} left` : ""}` : ""}`;
   return pfCard("doc", `Focus Doctors <span class="pf-fbrand">${esc(fb)}</span>`, sub,
     `<div class="pf-fbar">${state.pfMode === "brand" ? "" : chips}${priBtns}</div>${table}`, `data-pfgo="ptl" data-pfarg="${esc(ing)}"`, "wide pf-focus").replace('<section class="pf-card', '<section id="pf-focus" class="pf-card');
@@ -2998,12 +3021,12 @@ function pfFocusCard(dsm, pso, fb, B) {
 
 
 // ================= Brand Wise view (v4.2): one brand, whole Accela or one DSM / PSO =================
-function pfRxMol(dsm, pso, ing) {
+function pfRxMol(S, ing) {
   if (!RX || !ing) return null;
   const want = ing.toUpperCase(); let tot = 0, rnt = 0; const comps = new Map();
   RX.rows.forEach((r) => {
     if (r[0] !== 1 || String(RXD.ing[r[4]]).toUpperCase() !== want) return;
-    const ps = RXD.pso[r[5]]; if ((dsm && ps[1] !== dsm) || (pso && ps[0] !== pso)) return;
+    const ps = RXD.pso[r[5]]; if (!pfIn(S, ps[0], ps[1])) return;
     tot++; if (r[6] === RX_RNT) rnt++; else comps.set(r[6], (comps.get(r[6]) || 0) + 1);
   });
   return { tot, rnt, shr: tot ? (rnt / tot) * 100 : NaN, comps: [...comps.entries()].sort((a, b) => b[1] - a[1]).map(([c, n]) => ({ c: RXD.comp[c], n })) };
@@ -3012,13 +3035,13 @@ function pfBrandBody() {
   const m = PB_LATEST && pbData(PB_LATEST);
   if (!m) return pfEmpty("No Power Brand Tracker data uploaded yet.");
   const brand = m.brands.includes(state.pfBrand) ? state.pfBrand : m.brands[0];
-  const dsm = state.pfDsm, pso = state.pfPso, i = m.brands.indexOf(brand), ing = PF_BRAND_ING[brand] || "";
+  const S = pfS(), dsm = S.dsm, pso = S.pso, rsm = S.rsm, i = m.brands.indexOf(brand), ing = PF_BRAND_ING[brand] || "";
   const run = pbRunning(PB_LATEST), dx = pbDsi(m, PB_LATEST, brand);
-  const S = (rows) => rows.reduce((a, p) => a + (p.v[2 * i] || 0), 0), Bd = (rows) => rows.reduce((a, p) => a + (p.v[2 * i + 1] || 0), 0);
-  const rows = m.psos.filter((p) => (!dsm || p.d === dsm) && (!pso || p.p === pso));
-  const s = S(rows), b = Bd(rows), a = b > 0 ? (s / b) * 100 : NaN, ns = S(m.psos), nbud = Bd(m.psos), nat = nbud > 0 ? (ns / nbud) * 100 : NaN;
+  const Sl = (rows) => rows.reduce((a, p) => a + (p.v[2 * i] || 0), 0), Bd = (rows) => rows.reduce((a, p) => a + (p.v[2 * i + 1] || 0), 0);
+  const rows = m.psos.filter((p) => pfIn(S, p.p, p.d));
+  const s = Sl(rows), b = Bd(rows), a = b > 0 ? (s / b) * 100 : NaN, ns = Sl(m.psos), nbud = Bd(m.psos), nat = nbud > 0 ? (ns / nbud) * 100 : NaN;
   const x = dx ? dsiCalc(s, b, dx.s7of(rows), dx.ctx) : null;
-  const scope = pso ? `${esc(pso)}${rows[0] ? " · " + (isVacant(rows[0].n) ? "Vacant" : esc(rows[0].n)) : ""}` : dsm ? `${esc(dsm)} team · ${esc(DATA.dsms[dsm] || "")}` : "Accela national";
+  const scope = pso ? `${esc(pso)}${rows[0] ? " · " + (isVacant(rows[0].n) ? "Vacant" : esc(rows[0].n)) : ""}` : dsm ? `${esc(dsm)} team · ${esc(DATA.dsms[dsm] || "")}` : rsm ? `${esc(rsm)} region · ${esc(rsmName(rsm))}` : "Accela national";
   let h = `<div class="pf-who"><div><span class="pf-eyebrow">Brand-wise to-do list</span><h3>${esc(brand)} <span class="pf-who-mol">${esc(prTitle(ing))}</span></h3><p class="pf-who-sc">${scope}</p></div>
     ${pfMonthBadge(`${monthLabel(PB_LATEST)}${run ? " · running" : ""}`, false)}</div>`;
   // 1 · brand target
@@ -3028,18 +3051,18 @@ function pfBrandBody() {
   const tiles = b > 0 ? `<div class="pf-tiles">
       <div class="pf-tile ${pfTone(a)}"><span class="pf-tl">${done ? "Achieved" : "Tk left"}</span><b>${done ? pfPct(a) : pfTk(b - s)}</b><small>${pfTk(s)} sold of ${pfTk(b)}</small><span class="pf-bar"><i style="width:${w}%"></i></span>${dsiLine}</div>
       ${dsm ? `<div class="pf-tile ${pfTone(a)}"><span class="pf-tl">Achievement</span><b>${pfPct(a)}</b><small>of budget so far</small></div>`
-        : (() => { const ds = [...new Set(m.psos.map((p) => p.d))].map((d) => { const r = m.psos.filter((p) => p.d === d); return [S(r), Bd(r)]; }).filter(([, y]) => y > 0);
+        : (() => { const ds = [...new Set(rows.map((p) => p.d))].map((d) => { const r = rows.filter((p) => p.d === d); return [Sl(r), Bd(r)]; }).filter(([, y]) => y > 0);
           const ok = ds.filter(([v, y]) => v >= y).length; return `<div class="pf-tile na2"><span class="pf-tl">Teams at 100%+</span><b>${ok} of ${ds.length}</b><small>DSM teams on ${esc(brand)}</small></div>`; })()}
-      <div class="pf-tile ${dsm ? (gap >= 0 ? "good" : "bad") : "na2"}"><span class="pf-tl">${dsm ? "vs national" : "National"}</span><b>${dsm ? (gap == null ? "–" : (gap > 0 ? "+" : gap < 0 ? "−" : "") + Math.abs(gap) + " pts") : pfPct(nat)}</b><small>${dsm ? `national ${pfPct(nat)}` : "all Accela PSOs"}</small></div>
-      <div class="pf-tile"><span class="pf-tl">Rx share</span>${(() => { const R = pfRxMol(dsm, pso, ing); return R && R.tot ? `<b>${pfPct(R.shr)}</b><small>${R.rnt} of ${R.tot} ${esc(prTitle(ing))} Rx · ${esc(rxLabel())}</small>` : `<b>–</b><small>no ${esc(prTitle(ing))} Rx in the latest 4P file</small>`; })()}</div>
+      <div class="pf-tile ${dsm || rsm ? (gap >= 0 ? "good" : "bad") : "na2"}"><span class="pf-tl">${dsm || rsm ? "vs national" : "National"}</span><b>${dsm || rsm ? (gap == null ? "–" : (gap > 0 ? "+" : gap < 0 ? "−" : "") + Math.abs(gap) + " pts") : pfPct(nat)}</b><small>${dsm || rsm ? `national ${pfPct(nat)}` : "all Accela PSOs"}</small></div>
+      <div class="pf-tile"><span class="pf-tl">Rx share</span>${(() => { const R = pfRxMol(S, ing); return R && R.tot ? `<b>${pfPct(R.shr)}</b><small>${R.rnt} of ${R.tot} ${esc(prTitle(ing))} Rx · ${esc(rxLabel())}</small>` : `<b>–</b><small>no ${esc(prTitle(ing))} Rx in the latest 4P file</small>`; })()}</div>
     </div>${dx ? `<p class="pf-none">DSI · Daily Sales Improvement: ${esc(dsiCaption(dx.ctx))}</p>` : ""}` : pfEmpty(`No ${esc(brand)} budget for this selection.`);
   h += pfCard("target", `${esc(brand)} target`, `Power Brand Tracker · ${monthLabel(PB_LATEST)}${run ? " (running)" : ""}`, tiles, `data-pfgo="pbt" data-pfarg="${esc(brand)}"`, "wide");
   // 2 + 3 · who is behind / who leads (DSMs nationally, PSOs inside a DSM)
   const cards = [];
   if (!pso) {
     const units = dsm ? rows.map((p) => ({ key: p.p, name: isVacant(p.n) ? "Vacant" : p.n, code: p.p, rows: [p] }))
-      : [...new Set(m.psos.map((p) => p.d))].map((d) => ({ key: d, name: DATA.dsms[d] || "", code: d, rows: m.psos.filter((p) => p.d === d) }));
-    units.forEach((u) => { u.s = S(u.rows); u.b = Bd(u.rows); u.a = u.b > 0 ? (u.s / u.b) * 100 : NaN; u.left = u.b - u.s; });
+      : [...new Set(rows.map((p) => p.d))].map((d) => ({ key: d, name: DATA.dsms[d] || "", code: d, rows: rows.filter((p) => p.d === d) }));
+    units.forEach((u) => { u.s = Sl(u.rows); u.b = Bd(u.rows); u.a = u.b > 0 ? (u.s / u.b) * 100 : NaN; u.left = u.b - u.s; });
     const lvl = dsm ? "PSOs" : "DSM teams", attr = dsm ? "data-pfpso" : "data-pfbd";
     const behind = units.filter((u) => u.b > 0 && u.left > 0).sort((p, q) => q.left - p.left).slice(0, 5);
     const lead = units.filter((u) => u.b > 0).sort((p, q) => q.a - p.a).slice(0, 5);
@@ -3050,18 +3073,20 @@ function pfBrandBody() {
       lead.length ? `<ol class="pf-list">${lead.map((u) => li(u, `<span class="pf-val ${pfTone(u.a)}">${pfPct(u.a)}<small>ach</small></span>`)).join("")}</ol>` : pfEmpty("No budget for this brand yet."), `data-pfgo="pbt" data-pfarg="${esc(brand)}"`));
   }
   // 4 · competitor picture for the molecule
-  const R = pfRxMol(dsm, pso, ing);
+  const R = pfRxMol(S, ing);
   cards.push(pfCard("rx", `Who writes ${esc(prTitle(ing))}`, `Type-1 Rx by company · ${esc(rxLabel())}`,
     R && R.tot ? `<ol class="pf-list">${[{ c: "RNT", n: R.rnt, us: true }, ...R.comps].slice(0, 6).map((c) => `<li><div class="pf-row pf-static${c.us ? " on" : ""}"><span class="pf-main"><b>${esc(c.c)}${c.us ? " · Renata" : ""}</b><small>${pfPct((c.n / R.tot) * 100)} of ${R.tot} Rx</small></span><span class="pf-val">${c.n}<small>Rx</small></span></div></li>`).join("")}</ol>`
       : pfEmpty(`No ${esc(prTitle(ing))} Rx for this selection in the latest 4P file.`), `data-pfgo="p4rs"`));
   h += `<div class="pf-grid">${cards.join("")}</div>`;
-  return h + pfFocusCard(dsm, pso, brand, pfBrands(dsm, pso));
+  return h + pfFocusCard(S, brand, pfBrands(S));
 }
 
 function pfBlock() {
   const ffM = dataFor(LATEST);
-  const dsms = Object.keys(DATA.dsms).filter((d) => !ffM || ffM.psos.some((p) => p.d === d)).sort();
-  const psos = state.pfDsm && ffM ? ffM.psos.filter((p) => p.d === state.pfDsm).sort((a, b) => a.p.localeCompare(b.p)) : [];
+  const S = pfS(), inR = (p) => !S.rsm || rsmOf(p.p, p.d) === S.rsm;
+  const rsms = LINEUP ? Object.keys(LINEUP.rsms).sort((a, b) => a.localeCompare(b, "en", { numeric: true })) : [];
+  const dsms = Object.keys(DATA.dsms).filter((d) => !ffM || ffM.psos.some((p) => p.d === d && inR(p))).sort();
+  const psos = state.pfDsm && ffM ? ffM.psos.filter((p) => p.d === state.pfDsm && inR(p)).sort((a, b) => a.p.localeCompare(b.p)) : [];
   const bwm = state.pfMode === "brand", pbM = PB_LATEST && pbData(PB_LATEST), pbBrandsList = pbM ? pbM.brands : Object.keys(PF_BRAND_ING);
   const bSel = pbBrandsList.includes(state.pfBrand) ? state.pfBrand : pbBrandsList[0];
   return `<div class="pf${bwm ? " pf-bw" : ""}" id="pf">
@@ -3070,7 +3095,8 @@ function pfBlock() {
       <div class="pf-ctl">
         <div class="pf-mode" role="group" aria-label="View"><button aria-pressed="${!bwm}" data-pfmode="ff">Field Force</button><button aria-pressed="${bwm}" data-pfmode="brand">Brand Wise</button></div>
         ${bwm ? `<label class="pf-f"><span>Brand</span><select id="pf-brand">${pbBrandsList.map((b) => `<option value="${esc(b)}" ${b === bSel ? "selected" : ""}>${esc(b)} · ${esc(prTitle(PF_BRAND_ING[b] || ""))}</option>`).join("")}</select></label>` : ""}
-        <label class="pf-f"><span>DSM</span><select id="pf-dsm"><option value="">${bwm ? "All Accela" : "Choose DSM…"}</option>${dsms.map((d) => `<option value="${d}" ${d === state.pfDsm ? "selected" : ""}>${d} · ${esc(DATA.dsms[d] || "")}</option>`).join("")}</select></label>
+        ${rsms.length ? `<label class="pf-f"><span>RSM</span><select id="pf-rsm"><option value="">${bwm ? "All Accela" : "All RSMs"}</option>${rsms.map((r) => `<option value="${esc(r)}" ${r === S.rsm ? "selected" : ""}>${esc(r)} · ${esc(rsmName(r))}</option>`).join("")}</select></label>` : ""}
+        <label class="pf-f"><span>DSM</span><select id="pf-dsm"><option value="">${S.rsm ? "Whole region" : bwm ? "All Accela" : "Choose DSM…"}</option>${dsms.map((d) => `<option value="${d}" ${d === state.pfDsm ? "selected" : ""}>${d} · ${esc(DATA.dsms[d] || "")}</option>`).join("")}</select></label>
         <label class="pf-f"><span>PSO</span><select id="pf-pso" ${state.pfDsm ? "" : "disabled"}><option value="">Whole team</option>${psos.map((p) => `<option value="${esc(p.p)}" ${p.p === state.pfPso ? "selected" : ""}>${esc(p.p)} · ${isVacant(p.n) ? "Vacant" : esc(p.n)}</option>`).join("")}</select></label>
       </div>
     </div>
@@ -3082,7 +3108,8 @@ function pfRefresh() {
   if (typeof NAV !== "undefined" && NAV) NAV.last = navCopy(state);   // Back returns to this exact DSM / PSO
 }
 document.addEventListener("change", (e) => {
-  if (e.target.id === "pf-dsm") { state.pfDsm = e.target.value; state.pfPso = ""; state.pfFMore = false; pfRefresh(); }
+  if (e.target.id === "pf-rsm") { state.pfRsm = e.target.value; state.pfDsm = ""; state.pfPso = ""; state.pfFMore = false; pfRefresh(); }
+  else if (e.target.id === "pf-dsm") { state.pfDsm = e.target.value; state.pfPso = ""; state.pfFMore = false; pfRefresh(); }
   else if (e.target.id === "pf-pso") { state.pfPso = e.target.value; pfRefresh(); }
   else if (e.target.id === "pf-brand") { state.pfBrand = e.target.value; state.pfFMore = false; pfRefresh(); }
 });
@@ -3135,7 +3162,7 @@ document.addEventListener("click", (e) => { const d = e.target.closest("#pf [dat
 .pf-logo{color:var(--pf-lime);display:grid;place-items:center;width:58px;height:58px;border-radius:16px;background:rgba(166,227,107,.12);border:1px solid rgba(166,227,107,.35)}
 .pf-brand h2{margin:0;font-family:var(--f-display);font-weight:800;font-size:36px;letter-spacing:.14em;line-height:1}
 .pf-brand p{margin:6px 0 0;color:var(--pf-lime);font-weight:600;letter-spacing:.04em}
-.pf-ctl{display:flex;gap:14px;align-items:flex-end;flex-wrap:wrap}
+.pf-ctl{flex-wrap:wrap;display:flex;gap:14px;align-items:flex-end;flex-wrap:wrap}
 .pf-mode{display:inline-flex;background:rgba(0,0,0,.25);border:1px solid var(--pf-line);border-radius:12px;padding:4px;gap:4px}
 .pf-mode button{font:inherit;font-weight:600;font-size:14px;border:0;border-radius:9px;padding:8px 14px;background:none;color:var(--pf-mut);cursor:pointer}
 .pf-mode button[aria-pressed="true"]{background:var(--pf-lime);color:#10301A}
