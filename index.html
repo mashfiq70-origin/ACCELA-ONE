@@ -701,7 +701,7 @@ body.on-home .logo .wm-o{animation:wm-glow 1.5s ease-in-out infinite}
 
   <section class="center" id="upload-center" hidden=""></section>
 
-  <footer>ACCELA ONE · v5.1<span class="ft-sep"> · </span><span class="ft-by">Developed &amp; maintained by <b class="ft-name">Mashfiq</b>, Product Executive, MKT, Renata PLC</span></footer>
+  <footer>ACCELA ONE · v5.2<span class="ft-sep"> · </span><span class="ft-by">Developed &amp; maintained by <b class="ft-name">Mashfiq</b>, Product Executive, MKT, Renata PLC</span></footer>
 
   <div class="modal" id="admin" hidden="">
     <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="admin-title">
@@ -2792,7 +2792,12 @@ function prSetupCheck(X, buf) {
 state.pfMode = "ff"; state.pfRsm = ""; state.pfDsm = ""; state.pfPso = "";
 // v5.1: the selection is a scope { rsm, dsm, pso }; RSM membership comes from the team line-up (rsmOf)
 const pfS = () => ({ rsm: LINEUP ? state.pfRsm : "", dsm: state.pfDsm, pso: state.pfPso });
-const pfIn = (S, pc, dc) => (!S.pso || pc === S.pso) && (!S.dsm || dc === S.dsm) && (!S.rsm || rsmOf(pc, dc) === S.rsm);
+// RSM picker: A1–A5 one by one; every other RSM together as "Rest" (v5.2)
+const PF_RSM_MAIN = ["A1", "A2", "A3", "A4", "A5"];
+const pfRsmIs = (r, sel) => (sel === "REST" ? !PF_RSM_MAIN.includes(r) : r === sel);
+const pfRsmRest = () => (LINEUP ? Object.keys(LINEUP.rsms).filter((r) => !PF_RSM_MAIN.includes(r)) : []);
+const pfRsmLabel = (sel) => (sel === "REST" ? `Rest · ${pfRsmRest().length} other RSMs` : `${sel} region · ${rsmName(sel)}`);
+const pfIn = (S, pc, dc) => (!S.pso || pc === S.pso) && (!S.dsm || dc === S.dsm) && (!S.rsm || pfRsmIs(rsmOf(pc, dc), S.rsm));
 const pfLevel = (S) => (S.pso ? "pso" : S.dsm ? "dsm" : S.rsm ? "rsm" : "all");
 const PF_N = () => (state.pfPso ? 3 : 5);          // items per list: 3 for a PSO, 5 for a DSM
 const PF_NB = () => Math.max(5, PF_N());          // brand / Rx lists: at least 5
@@ -2866,7 +2871,7 @@ function pfFocus(S, brand) {
   const D = PR.dict, ing = PF_BRAND_ING[brand], iI = ing ? D.ing.indexOf(ing) : -1, dsm = S.dsm, pso = S.pso;
   const dI = D.dsm.findIndex((x) => x[0] === dsm), pI = pso ? D.pso.indexOf(pso) : -1;
   if (iI < 0 || (dsm && dI < 0) || (pso && pI < 0)) return { ing, list: [], all: 0 };
-  const inR = (r) => !S.rsm || [...r.psos].some((p) => rsmOf(D.pso[p], D.dsm[r.dsm][0]) === S.rsm);
+  const inR = (r) => !S.rsm || [...r.psos].some((p) => pfRsmIs(rsmOf(D.pso[p], D.dsm[r.dsm][0]), S.rsm));
   const scope = PRX.rows.filter((r) => (!dsm || r.dsm === dI) && r.ing === iI && (!pso || r.psos.has(pI)) && r.t26 + r.t25 > 0 && inR(r));
   const list = scope.filter((r) => state.pfFPris.includes(r.pri)).sort((a, b) => a.pri - b.pri || b.c26 - a.c26 || b.t26 - a.t26);
   const cnt = { 1: 0, 2: 0, 3: 0, 4: 0 }; scope.forEach((r) => cnt[r.pri]++);
@@ -2922,7 +2927,7 @@ function pfBody() {
   if (lv === "all") return `<div class="pf-start"><b>Pick ${LINEUP ? "an RSM or " : ""}your DSM code to begin.</b><span>${LINEUP ? "An RSM shows the region's to-do list; a DSM the team's; " : "The team's to-do list appears first; "}pick a PSO code for that PSO's own list.</span></div>`;
   const T = pfTargets(S), B = pfBrands(S), X = pfRx(S);
   const unit = { pso: "you", dsm: "team", rsm: "region" }[lv];
-  const who = pso ? (T && T.rows[0] ? `${esc(T.rows[0].n)} · ${esc(pso)}` : esc(pso)) : dsm ? `${esc(dsm)} team · ${esc(DATA.dsms[dsm] || "")}` : `${esc(S.rsm)} region · ${esc(rsmName(S.rsm))}`;
+  const who = pso ? (T && T.rows[0] ? `${esc(T.rows[0].n)} · ${esc(pso)}` : esc(pso)) : dsm ? `${esc(dsm)} team · ${esc(DATA.dsms[dsm] || "")}` : esc(pfRsmLabel(S.rsm));
   const ffRun = isRunning(LATEST), pbRun = pbRunning(PB_LATEST);
   let h = `<div class="pf-who"><div><span class="pf-eyebrow">${{ pso: "PSO to-do list", dsm: "DSM team to-do list", rsm: "RSM region to-do list" }[lv]}</span><h3>${who}</h3>${lv === "rsm" && T ? `<p class="pf-who-sc">${new Set(T.rows.map((p) => p.d)).size} DSM teams · ${T.rows.length} PSOs</p>` : ""}</div>
     ${pfMonthBadge(`${monthLabel(LATEST)} · ${upToText(LATEST)}`, false)}</div>`;
@@ -2998,7 +3003,7 @@ function pfFocusCard(S, fb, B) {
   const D = PR.dict, team = !pso;
   const row = (r, i) => { const d = prDoc(r.doc), sg = PR_SEG[r.seg];
     const psos = !team ? "" : dsm ? [...r.psos].map((p) => D.pso[p]).filter((c) => (dataFor(LATEST) || { psos: [] }).psos.some((q) => q.p === c && q.d === dsm)).sort().join(", ")
-      : `${D.dsm[r.dsm][0]} · ${[...r.psos].map((p) => D.pso[p]).filter((c) => !S.rsm || rsmOf(c, D.dsm[r.dsm][0]) === S.rsm).sort().join(", ")}`;
+      : `${D.dsm[r.dsm][0]} · ${[...r.psos].map((p) => D.pso[p]).filter((c) => !S.rsm || pfRsmIs(rsmOf(c, D.dsm[r.dsm][0]), S.rsm)).sort().join(", ")}`;
     return `<tr data-prdoc="${r.doc}" tabindex="0">
       <td class="pf-fi">${i + 1}</td>
       <td class="pf-fdoc"><b>${esc(d[1])}</b><small>${esc(d[3] || "—")}</small></td>
@@ -3041,7 +3046,7 @@ function pfBrandBody() {
   const rows = m.psos.filter((p) => pfIn(S, p.p, p.d));
   const s = Sl(rows), b = Bd(rows), a = b > 0 ? (s / b) * 100 : NaN, ns = Sl(m.psos), nbud = Bd(m.psos), nat = nbud > 0 ? (ns / nbud) * 100 : NaN;
   const x = dx ? dsiCalc(s, b, dx.s7of(rows), dx.ctx) : null;
-  const scope = pso ? `${esc(pso)}${rows[0] ? " · " + (isVacant(rows[0].n) ? "Vacant" : esc(rows[0].n)) : ""}` : dsm ? `${esc(dsm)} team · ${esc(DATA.dsms[dsm] || "")}` : rsm ? `${esc(rsm)} region · ${esc(rsmName(rsm))}` : "Accela national";
+  const scope = pso ? `${esc(pso)}${rows[0] ? " · " + (isVacant(rows[0].n) ? "Vacant" : esc(rows[0].n)) : ""}` : dsm ? `${esc(dsm)} team · ${esc(DATA.dsms[dsm] || "")}` : rsm ? esc(pfRsmLabel(rsm)) : "Accela national";
   let h = `<div class="pf-who"><div><span class="pf-eyebrow">Brand-wise to-do list</span><h3>${esc(brand)} <span class="pf-who-mol">${esc(prTitle(ing))}</span></h3><p class="pf-who-sc">${scope}</p></div>
     ${pfMonthBadge(`${monthLabel(PB_LATEST)}${run ? " · running" : ""}`, false)}</div>`;
   // 1 · brand target
@@ -3083,8 +3088,8 @@ function pfBrandBody() {
 
 function pfBlock() {
   const ffM = dataFor(LATEST);
-  const S = pfS(), inR = (p) => !S.rsm || rsmOf(p.p, p.d) === S.rsm;
-  const rsms = LINEUP ? Object.keys(LINEUP.rsms).sort((a, b) => a.localeCompare(b, "en", { numeric: true })) : [];
+  const S = pfS(), inR = (p) => !S.rsm || pfRsmIs(rsmOf(p.p, p.d), S.rsm);
+  const rsms = LINEUP ? PF_RSM_MAIN.filter((r) => LINEUP.rsms[r]).concat(pfRsmRest().length ? ["REST"] : []) : [];
   const dsms = Object.keys(DATA.dsms).filter((d) => !ffM || ffM.psos.some((p) => p.d === d && inR(p))).sort();
   const psos = state.pfDsm && ffM ? ffM.psos.filter((p) => p.d === state.pfDsm && inR(p)).sort((a, b) => a.p.localeCompare(b.p)) : [];
   const bwm = state.pfMode === "brand", pbM = PB_LATEST && pbData(PB_LATEST), pbBrandsList = pbM ? pbM.brands : Object.keys(PF_BRAND_ING);
@@ -3095,7 +3100,7 @@ function pfBlock() {
       <div class="pf-ctl">
         <div class="pf-mode" role="group" aria-label="View"><button aria-pressed="${!bwm}" data-pfmode="ff">Field Force</button><button aria-pressed="${bwm}" data-pfmode="brand">Brand Wise</button></div>
         ${bwm ? `<label class="pf-f"><span>Brand</span><select id="pf-brand">${pbBrandsList.map((b) => `<option value="${esc(b)}" ${b === bSel ? "selected" : ""}>${esc(b)} · ${esc(prTitle(PF_BRAND_ING[b] || ""))}</option>`).join("")}</select></label>` : ""}
-        ${rsms.length ? `<label class="pf-f"><span>RSM</span><select id="pf-rsm"><option value="">${bwm ? "All Accela" : "All RSMs"}</option>${rsms.map((r) => `<option value="${esc(r)}" ${r === S.rsm ? "selected" : ""}>${esc(r)} · ${esc(rsmName(r))}</option>`).join("")}</select></label>` : ""}
+        ${rsms.length ? `<label class="pf-f"><span>RSM</span><select id="pf-rsm"><option value="">${bwm ? "All Accela" : "All RSMs"}</option>${rsms.map((r) => `<option value="${esc(r)}" ${r === S.rsm ? "selected" : ""}>${r === "REST" ? `Rest · ${pfRsmRest().length} other RSMs` : `${esc(r)} · ${esc(rsmName(r))}`}</option>`).join("")}</select></label>` : ""}
         <label class="pf-f"><span>DSM</span><select id="pf-dsm"><option value="">${S.rsm ? "Whole region" : bwm ? "All Accela" : "Choose DSM…"}</option>${dsms.map((d) => `<option value="${d}" ${d === state.pfDsm ? "selected" : ""}>${d} · ${esc(DATA.dsms[d] || "")}</option>`).join("")}</select></label>
         <label class="pf-f"><span>PSO</span><select id="pf-pso" ${state.pfDsm ? "" : "disabled"}><option value="">Whole team</option>${psos.map((p) => `<option value="${esc(p.p)}" ${p.p === state.pfPso ? "selected" : ""}>${esc(p.p)} · ${isVacant(p.n) ? "Vacant" : esc(p.n)}</option>`).join("")}</select></label>
       </div>
