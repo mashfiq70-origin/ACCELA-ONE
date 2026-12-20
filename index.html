@@ -701,7 +701,7 @@ body.on-home .logo .wm-o{animation:wm-glow 1.5s ease-in-out infinite}
 
   <section class="center" id="upload-center" hidden=""></section>
 
-  <footer>ACCELA ONE · v5.2<span class="ft-sep"> · </span><span class="ft-by">Developed &amp; maintained by <b class="ft-name">Mashfiq</b>, Product Executive, MKT, Renata PLC</span></footer>
+  <footer>ACCELA ONE · v5.3<span class="ft-sep"> · </span><span class="ft-by">Developed &amp; maintained by <b class="ft-name">Mashfiq</b>, Product Executive, MKT, Renata PLC</span></footer>
 
   <div class="modal" id="admin" hidden="">
     <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="admin-title">
@@ -1102,6 +1102,13 @@ const DSM_RSM = (() => { const c = {}; if (LINEUP) Object.values(LINEUP.psos).fo
   return Object.fromEntries(Object.entries(c).map(([d, o]) => [d, Object.keys(o).sort((a, b) => o[b] - o[a])[0]])); })();
 const rsmOf = (p, d) => (LINEUP && LINEUP.psos[p] ? LINEUP.psos[p][0] : DSM_RSM[d] || "");
 const rsmName = (r) => (LINEUP && LINEUP.rsms[r]) || "";
+// Reports show A1–A5 one by one and every other RSM together as "Rest" (v5.2/5.3)
+const RSM_MAIN = ["A1", "A2", "A3", "A4", "A5"];
+const rsmIs = (r, sel) => (sel === "REST" ? !RSM_MAIN.includes(r) : r === sel);
+const rsmRest = () => (LINEUP ? Object.keys(LINEUP.rsms).filter((r) => !RSM_MAIN.includes(r)) : []);
+const rsmGroups = () => (LINEUP ? RSM_MAIN.filter((r) => LINEUP.rsms[r]).concat(rsmRest().length ? ["REST"] : []) : []);
+const rsmTitle = (sel) => (sel === "REST" ? `Rest · ${rsmRest().length} other RSMs` : `${sel} · ${rsmName(sel)}`);
+const inRsm = (p, sel) => !sel || rsmIs(rsmOf(p.p, p.d), sel);
 
 // ================= CATEGORIES (the calculation rules) =================
 const CATS = [
@@ -1263,6 +1270,9 @@ td.dsi-c.good{color:var(--good);font-weight:700}td.dsi-c.bad{color:var(--bad);fo
 table.pbt.dsiw,table.pbd.dsiw,table.apdt.dsiw{table-layout:auto;min-width:900px}.pb-grid.pb-stack{grid-template-columns:1fr}
 .pf-dsi{display:flex;flex-wrap:wrap;gap:4px 10px;margin-top:6px;padding-top:6px;border-top:1px dashed rgba(255,255,255,.18);font-size:11.5px;color:rgba(232,245,232,.8)}
 .pf-dsi b{color:#A6E36B;font-weight:700}
+.report table.rsmt{table-layout:auto!important;min-width:880px!important}.report table.rsmt th{width:auto!important}
+tr.rsm-row{cursor:pointer}tr.rsm-row:hover td{background:var(--accent-soft)}tr.rsm-row:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+table.rsmt td.name{min-width:170px}.report table.rsmt.dsiw .dsmc small{display:block!important}
 .kpi .k small.kpi-tag{font-size:10.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;background:var(--accent-soft);color:var(--accent-ink);border-radius:5px;padding:1px 6px;margin-left:4px;vertical-align:1px}
 @media (max-width:760px){.dsi-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}.dsi-t b{font-size:20px}}`;
   document.head.appendChild(st);
@@ -1277,10 +1287,18 @@ function rankNational(psos, cat) {
 }
 
 // ================= STATE =================
-let state = { dsm: "", month: LATEST, cat: "all", sec: null, sub: null, open: null, pbMonth: null, brand: null };
+let state = { rsm: "", dsm: "", month: LATEST, cat: "all", sec: null, sub: null, open: null, pbMonth: null, brand: null };
 
 // ================= CONTROLS =================
 const dsel = $("#dsm"), msel = $("#month"), controls = $("#controls");
+// RSM picker (Sales hub only), added in front of the DSM picker
+dsel.closest(".field").insertAdjacentHTML("beforebegin", `<div class="field" id="rsm-f" hidden><label class="lbl" for="rsm">RSM</label><select id="rsm"></select></div>`);
+const rsel = $("#rsm");
+rsel.addEventListener("change", () => { state.rsm = rsel.value; state.dsm = ""; renderReport(); });
+document.addEventListener("click", (e) => {
+  const g = e.target.closest("[data-rsmgo]"); if (g) { state.rsm = g.dataset.rsmgo; state.dsm = ""; renderReport(); window.scrollTo({ top: 0, behavior: "smooth" }); return; }
+  const d = e.target.closest("[data-dsmgo]"); if (d) { state.dsm = d.dataset.dsmgo; renderReport(); window.scrollTo({ top: 0, behavior: "smooth" }); }
+});
 const dsmOptions = (codes) => `<option value="">All DSMs (Accela)</option>` + [...new Set(codes)].sort().map((c) => `<option value="${c}">${c} · ${esc(DATA.dsms[c] || "")}</option>`).join("");
 const SALES_DSM_OPTS = dsmOptions([...Object.keys(DATA.dsms), ...(dataFor(LATEST) || { psos: [] }).psos.map((p) => p.d)]);
 dsel.innerHTML = SALES_DSM_OPTS;
@@ -1386,6 +1404,7 @@ function buildLeaderboard(mk) {
     <div class="formula">Achievement = <code>${esc(cat.rule)}</code> · ranked across all ${n} PSOs of Accela</div>
     ${kpis([["Accela achievement", pct(A)], ["Accela sales (Tk)", tk(S)], ["Accela budget (Tk)", tk(B)], hitKpi(ranked, dx, hit)])}
     ${dx ? dsiStrip(dsiCalc(S, B, dx.s7tot, dx.ctx), dx.ctx, `Accela · ${cat.title}`) : ""}
+    ${rsmSummary(ranked, dx, dx ? (rows) => (rows.some((r) => dx.s7(r.p) != null) ? rows.reduce((a, r) => a + (dx.s7(r.p) || 0), 0) : null) : null, `${cat.title} achievement by region`)}
     <div class="boards">
       <div>
         <div class="board-h"><h3><span class="dot" style="--c:var(--good)"></span>Top 10 PSO</h3><span>Highest ${cat.title} achievement</span></div>
@@ -1395,6 +1414,65 @@ function buildLeaderboard(mk) {
         <div class="board-h"><h3><span class="dot" style="--c:var(--bad)"></span>Bottom 10 PSO</h3><span>Lowest ${cat.title} achievement, lowest first</span></div>
         ${boardTable(bottom, null, null, dx)}
       </div>
+    </div>
+    <div class="legend"><span style="--c:var(--good)">100%+</span><span style="--c:var(--warn)">90–99%</span><span style="--c:var(--bad)">Below 90%</span><span style="--c:var(--fg)">Budget line (100%)</span></div>`;
+}
+
+// ================= RSM LEVEL (v5.3) =================
+// Groups of PSO rows ({ p, s, b }) → totals; s7 = 7th-day sales of the group (null when there is no DSI start)
+function grpSum(rows, s7of) {
+  const s = rows.reduce((a, r) => a + r.s, 0), b = rows.reduce((a, r) => a + r.b, 0);
+  return { s, b, a: b > 0 ? (s / b) * 100 : NaN, n: rows.length, s7: s7of ? s7of(rows) : null };
+}
+const grpTail = (g, dx) => (dx ? dsiCells(dsiCalc(g.s, g.b, g.s7, dx.ctx)) : `<td class="barcell">${bar(g.a)}</td>`);
+// RSM summary (national page): A1–A5 and Rest side by side
+function rsmSummary(rows, dx, s7of, what) {
+  if (!rsmGroups().length) return "";
+  const G = rsmGroups().map((r) => { const rr = rows.filter((x) => inRsm(x.p, r)), g = grpSum(rr, s7of);
+    const teams = [...new Set(rr.map((x) => x.p.d))].map((d) => grpSum(rr.filter((x) => x.p.d === d)));
+    return { r, ...g, nd: teams.length, th: teams.filter((t) => t.b > 0 && t.s >= t.b).length, tb: teams.filter((t) => t.b > 0).length }; });
+  const T = grpSum(rows, s7of);
+  return `<div><div class="board-h"><h3><span class="dot" style="--c:var(--accent)"></span>RSM summary</h3><span>${esc(what)} · tap a region to open it</span></div>
+    <div class="tablebox"><table class="rsmt${dx ? " dsiw" : ""}"><thead><tr><th>Region</th><th>RSM</th><th class="num">DSM teams</th><th class="num">PSOs</th><th class="num">Sales (Tk)</th><th class="num">Budget (Tk)</th><th class="num">Ach</th><th class="num">Teams 100%+</th>${dx ? dsiHead() : "<th>Progress to budget</th>"}</tr></thead>
+    <tbody>${G.map((g) => `<tr class="rsm-row" data-rsmgo="${g.r}" tabindex="0"><td class="code">${g.r === "REST" ? "Rest" : esc(g.r)}</td><td class="name">${g.r === "REST" ? `${rsmRest().length} other RSMs` : esc(rsmName(g.r))}</td>
+      <td class="num">${g.nd}</td><td class="num">${g.n}</td><td class="num">${tk(g.s)}</td><td class="num">${tk(g.b)}</td><td class="num"><span class="pill ${tone(g.a)}">${pct(g.a)}</span></td>
+      <td class="num">${g.th} of ${g.tb}</td>${grpTail(g, dx)}</tr>`).join("")}</tbody>
+    <tfoot><tr><td></td><td>Accela total</td><td class="num">${new Set(rows.map((x) => x.p.d)).size}</td><td class="num">${T.n}</td><td class="num">${tk(T.s)}</td><td class="num">${tk(T.b)}</td><td class="num"><span class="pill ${tone(T.a)}">${pct(T.a)}</span></td><td></td>${grpTail(T, dx)}</tr></tfoot></table></div></div>`;
+}
+// DSM teams of one region, ranked by achievement
+function regionTeams(rows, dx, s7of, rest) {
+  const T = [...new Set(rows.map((x) => x.p.d))].map((d) => { const rr = rows.filter((x) => x.p.d === d), g = grpSum(rr, s7of);
+    return { d, ...g, rs: [...new Set(rr.map((x) => rsmOf(x.p.p, x.p.d)))].sort().join(", "), hit: rr.filter((x) => x.b > 0 && x.s >= x.b).length }; });
+  const ranked = T.filter((t) => t.b > 0).sort((a, b) => b.a - a.a || b.s - a.s).concat(T.filter((t) => !(t.b > 0)));
+  return `<div class="tablebox"><table class="rsmt${dx ? " dsiw" : ""}"><thead><tr><th>Rank</th><th>DSM</th>${rest ? "<th>RSM</th>" : ""}<th class="num">PSOs</th><th class="num">Sales (Tk)</th><th class="num">Budget (Tk)</th><th class="num">Ach</th><th class="num">PSOs 100%+</th>${dx ? dsiHead() : "<th>Progress to budget</th>"}</tr></thead>
+    <tbody>${ranked.map((t, i) => `<tr class="rsm-row" data-dsmgo="${esc(t.d)}" tabindex="0"><td><span class="rk ${i < 3 && t.b > 0 ? "top" : ""}">${t.b > 0 ? i + 1 : "–"}</span></td>
+      <td class="dsmc">${esc(t.d)}<small>${esc(DATA.dsms[t.d] || "")}</small></td>${rest ? `<td class="code">${esc(t.rs)}</td>` : ""}<td class="num">${t.n}</td>
+      <td class="num">${tk(t.s)}</td><td class="num">${tk(t.b)}</td><td class="num"><span class="pill ${tone(t.a)}">${pct(t.a)}</span></td><td class="num">${t.hit} of ${t.n}</td>${grpTail(t, dx)}</tr>`).join("")}</tbody></table></div>`;
+}
+const regionNote = (sel) => (sel === "REST" ? `RSMs ${rsmRest().join(", ")}` : `${sel} · ${rsmName(sel)}`);
+
+// Field Force: one RSM region (or Rest)
+function buildRegion(mk) {
+  const m = dataFor(mk);
+  if (!m) return `<div class="nodata"><b>No data for ${monthLabel(mk)} yet</b>This month will appear once its month-end raw file is uploaded.</div>`;
+  const R = state.rsm, cat = CATS.find((x) => x.id === state.cat) || CATS[0];
+  if (!catAvail(m, cat)) return catSeg(m, cat) + catNoData(m, mk, cat);
+  const mine = m.psos.filter((p) => inRsm(p, R)), ranked = rankNational(mine, cat), n = ranked.length;
+  const S = ranked.reduce((a, r) => a + r.s, 0), B = ranked.reduce((a, r) => a + r.b, 0), A = B > 0 ? (S / B) * 100 : NaN, hit = ranked.filter((r) => r.a >= 100).length;
+  const dx = ffDsi(m, mk, cat, mine);
+  const s7of = dx ? (rows) => (rows.some((r) => dx.s7(r.p) != null) ? rows.reduce((a, r) => a + (dx.s7(r.p) || 0), 0) : null) : null;
+  const pk = prevMonthKey(mk), pm = dataFor(pk); let salesNote = "";
+  if (pm && catAvail(pm, cat)) { const prevTotal = pm.psos.filter((p) => inRsm(p, R)).reduce((a, p) => a + cat.get(p)[0], 0); salesNote = `${deltaHtml(S, prevTotal)} vs ${monthLabel(pk)}`; }
+  const top = ranked.slice(0, 10), bottom = ranked.slice(-10).reverse();
+  return `
+    ${catSeg(m, cat)}
+    <div class="formula">Achievement = <code>${esc(cat.rule)}</code> · region ${esc(regionNote(R))} · ${new Set(mine.map((p) => p.d)).size} DSM teams · ${n} PSOs</div>
+    ${kpis([["Region achievement", pct(A)], ["Region sales (Tk)", tk(S), salesNote], ["Region budget (Tk)", tk(B)], hitKpi(ranked, dx, hit)])}
+    ${dx ? dsiStrip(dsiCalc(S, B, dx.s7tot, dx.ctx), dx.ctx, `${R === "REST" ? "Rest" : R} region · ${cat.title}`) : ""}
+    <div><div class="board-h"><h3><span class="dot" style="--c:var(--accent)"></span>DSM teams</h3><span>${cat.title} achievement, highest first · tap a team to open it</span></div>${regionTeams(ranked, dx, s7of, R === "REST")}</div>
+    <div class="boards">
+      <div><div class="board-h"><h3><span class="dot" style="--c:var(--good)"></span>Top 10 PSO · region</h3><span>Highest ${cat.title} achievement</span></div>${boardTable(top, null, null, dx)}</div>
+      <div><div class="board-h"><h3><span class="dot" style="--c:var(--bad)"></span>Bottom 10 PSO · region</h3><span>Lowest first</span></div>${boardTable(bottom, null, null, dx)}</div>
     </div>
     <div class="legend"><span style="--c:var(--good)">100%+</span><span style="--c:var(--warn)">90–99%</span><span style="--c:var(--bad)">Below 90%</span><span style="--c:var(--fg)">Budget line (100%)</span></div>`;
 }
@@ -1499,6 +1577,7 @@ function buildPbLeaderboard(mk, brand) {
     <div class="formula">Achievement = <code>${esc(brand)} sales ÷ ${esc(brand)} budget × 100</code> · ranked across ${ranked.length} PSOs of Accela${unranked.length ? ` · ${unranked.length} PSO${unranked.length > 1 ? "s" : ""} with 0 budget not ranked` : ""}</div>
     ${kpis([[`Accela ${esc(brand)} achievement`, pct(A)], [`${esc(brand)} sales (Tk)`, tk(S)], [`${esc(brand)} budget (Tk)`, tk(B)], hitKpi(ranked, dx, hit)])}
     ${dx ? dsiStrip(dsiCalc(S, B, dx.s7of(m.psos), dx.ctx), dx.ctx, `Accela · ${brand}`) : ""}
+    ${rsmSummary(rows, dx, dx ? (rr) => dx.s7of(rr.map((r) => r.p)) : null, `${brand} achievement by region`)}
     <div class="pb-grid${dx ? " pb-stack" : ""}">
       <div class="pb-left">
         <div><div class="board-h"><h3><span class="dot" style="--c:var(--good)"></span>Top 10 PSO</h3><span>Highest ${esc(brand)} achievement</span></div>${pbPsoTable(top, dx)}</div>
@@ -1508,6 +1587,26 @@ function buildPbLeaderboard(mk, brand) {
         <div class="board-h"><h3><span class="dot" style="--c:var(--accent)"></span>DSM leaderboard</h3><span>All ${dsmRank.ranked.length + dsmRank.unranked.length} DSMs · ${esc(brand)}</span></div>
         ${pbDsmTable([...dsmRank.ranked, ...dsmRank.unranked], dx)}
       </div>
+    </div>
+    <div class="legend"><span style="--c:var(--good)">100%+</span><span style="--c:var(--warn)">90–99%</span><span style="--c:var(--bad)">Below 90%</span></div>`;
+}
+
+function buildPbRegion(mk, brand) {
+  const m = pbData(mk); if (!m) return pbNoData(mk);
+  const R = state.rsm, rows = pbRows(m, brand).filter((r) => inRsm(r.p, R));
+  const { ranked, unranked } = rankRows(rows), { S, B, A } = sumSB(rows), hit = ranked.filter((r) => r.a >= 100).length;
+  const dx = pbDsi(m, mk, brand), s7of = dx ? (rr) => dx.s7of(rr.map((r) => r.p)) : null;
+  const pk = prevMonthKey(mk), pm = pbData(pk); let salesNote = "";
+  if (pm && pm.brands.includes(brand)) { const prevTotal = pbRows(pm, brand).filter((r) => inRsm(r.p, R)).reduce((a, r) => a + r.s, 0); salesNote = `${deltaHtml(S, prevTotal)} vs ${monthLabel(pk)}`; }
+  const top = ranked.slice(0, 10), bottom = ranked.slice(-10).reverse();
+  return `${pbStockNote(brand, mk, S)}
+    <div class="formula">Achievement = <code>${esc(brand)} sales ÷ ${esc(brand)} budget × 100</code> · region ${esc(regionNote(R))} · ${new Set(rows.map((r) => r.p.d)).size} DSM teams · ${rows.length} PSOs${unranked.length ? ` · ${unranked.length} with 0 budget not ranked` : ""}</div>
+    ${kpis([[`Region ${esc(brand)} achievement`, pct(A)], ["Region sales (Tk)", tk(S), salesNote], ["Region budget (Tk)", tk(B)], hitKpi(ranked, dx, hit)])}
+    ${dx ? dsiStrip(dsiCalc(S, B, s7of(rows), dx.ctx), dx.ctx, `${R === "REST" ? "Rest" : R} region · ${brand}`) : ""}
+    <div><div class="board-h"><h3><span class="dot" style="--c:var(--accent)"></span>DSM teams · ${esc(brand)}</h3><span>Highest achievement first · tap a team to open it</span></div>${regionTeams(rows, dx, s7of, R === "REST")}</div>
+    <div class="boards">
+      <div><div class="board-h"><h3><span class="dot" style="--c:var(--good)"></span>Top 10 PSO · region</h3><span>Highest ${esc(brand)} achievement</span></div>${pbPsoTable(top, dx)}</div>
+      <div><div class="board-h"><h3><span class="dot" style="--c:var(--bad)"></span>Bottom 10 PSO · region</h3><span>Lowest first</span></div>${pbPsoTable(bottom, dx)}</div>
     </div>
     <div class="legend"><span style="--c:var(--good)">100%+</span><span style="--c:var(--warn)">90–99%</span><span style="--c:var(--bad)">Below 90%</span></div>`;
 }
@@ -3133,8 +3232,8 @@ document.addEventListener("click", (e) => {
   if (e.target.closest("[data-pffmore]")) { state.pfFMore = !state.pfFMore; pfRefresh(); return; }
   const go = e.target.closest("[data-pfgo]"); if (!go) return;
   const to = go.dataset.pfgo, arg = go.dataset.pfarg || "", dsm = state.pfDsm, pso = state.pfPso;
-  if (to === "ffs") { state.sec = "sales"; state.sub = "ffs"; state.dsm = dsm; state.month = LATEST; }
-  else if (to === "pbt") { state.sec = "sales"; state.sub = "pbt"; state.dsm = dsm || state.dsm; state.pbMonth = PB_LATEST; if (arg) state.brand = arg; }
+  if (to === "ffs") { state.sec = "sales"; state.sub = "ffs"; state.rsm = state.pfRsm || ""; state.dsm = dsm; state.month = LATEST; }
+  else if (to === "pbt") { state.sec = "sales"; state.sub = "pbt"; state.rsm = state.pfRsm || ""; state.dsm = dsm || state.dsm; state.pbMonth = PB_LATEST; if (arg) state.brand = arg; }
   else if (to === "p4rs") { state.sec = "rx"; state.sub = "p4rs"; state.dsm = dsm; }
   else if (to === "ptl") { state.sec = "pres"; state.sub = "ptl"; state.prDsm = dsm; state.prPso = pso; state.prIng = arg; state.prPris = state.pfFPris.slice(); state.prSeg = 0; state.prMore = 0; }
   else return;
@@ -3282,10 +3381,10 @@ td.pf-fpso{font-size:12px;color:var(--pf-mut);max-width:110px}
 })();
 
 const REPORTS = {
-  ffs: { build: () => (state.dsm ? buildTeam(state.month) : buildLeaderboard(state.month)),
-         heading: () => (state.dsm ? "DSM Team Sales Performance" : "Accela Leaderboard · Top 10 & Bottom 10 PSO") },
-  pbt: { build: () => (state.dsm ? buildPbTeam(state.pbMonth, state.brand) : buildPbLeaderboard(state.pbMonth, state.brand)),
-         heading: () => (state.dsm ? `DSM Team Brand Performance · ${state.brand || ""}` : `Power Brand Leaderboard · ${state.brand || ""}`) },
+  ffs: { build: () => (state.dsm ? buildTeam(state.month) : state.rsm ? buildRegion(state.month) : buildLeaderboard(state.month)),
+         heading: () => (state.dsm ? "DSM Team Sales Performance" : state.rsm ? `RSM Region · ${rsmTitle(state.rsm)}` : "Accela Leaderboard · Top 10 & Bottom 10 PSO") },
+  pbt: { build: () => (state.dsm ? buildPbTeam(state.pbMonth, state.brand) : state.rsm ? buildPbRegion(state.pbMonth, state.brand) : buildPbLeaderboard(state.pbMonth, state.brand)),
+         heading: () => (state.dsm ? `DSM Team Brand Performance · ${state.brand || ""}` : state.rsm ? `RSM Region · ${rsmTitle(state.rsm)} · ${state.brand || ""}` : `Power Brand Leaderboard · ${state.brand || ""}`) },
   // Accela Portfolio Dashboard: placeholder until its data and layout are ready (v2.2, built on live 1791790889-46a6)
   apd: { build: () => buildAPD(), heading: () => "Accela Portfolio Dashboard" },
   pov: { build: () => buildPOV(), heading: () => "Prescriber Overview" },
@@ -3398,7 +3497,18 @@ function renderReport() { navTrack(); if (state.view === "pf" && !state.sec) { r
     fillMonths(DATA.months, LATEST, isRunning);
     mk = state.month; has = !!dataFor(mk); running = isRunning(mk); upto = upToText(mk);
   }
-  if (!isQQ && !isRX && !isTR && !isAPD && !isPR && dsel.dataset.mode !== "sales") { dsel.innerHTML = SALES_DSM_OPTS; dsel.dataset.mode = "sales"; }
+  const showRsm = isSales && rsmGroups().length > 0;
+  $("#rsm-f").hidden = !showRsm;
+  if (!showRsm) state.rsm = "";
+  if (showRsm) {
+    if (state.rsm && !rsmGroups().includes(state.rsm)) state.rsm = "";
+    rsel.innerHTML = `<option value="">All RSMs (Accela)</option>` + rsmGroups().map((r) => `<option value="${r}">${esc(rsmTitle(r))}</option>`).join("");
+    rsel.value = state.rsm;
+    const src = isPB ? (pbData(state.pbMonth) || { psos: [] }) : (dataFor(state.month) || dataFor(LATEST) || { psos: [] });
+    const codes = state.rsm ? [...new Set(src.psos.filter((p) => inRsm(p, state.rsm)).map((p) => p.d))] : [...Object.keys(DATA.dsms), ...src.psos.map((p) => p.d)];
+    dsel.innerHTML = (state.rsm ? `<option value="">Whole region</option>` : `<option value="">All DSMs (Accela)</option>`) + [...new Set(codes)].sort().map((c) => `<option value="${c}">${c} · ${esc(DATA.dsms[c] || "")}</option>`).join("");
+    dsel.dataset.mode = "sales-rsm";
+  } else if (!isQQ && !isRX && !isTR && !isAPD && !isPR && dsel.dataset.mode !== "sales") { dsel.innerHTML = SALES_DSM_OPTS; dsel.dataset.mode = "sales"; }
   if (isPR) { /* set above */ }
   else if (isTR) { dsel.value = state.trArea; if (dsel.value !== state.trArea) { state.trArea = ""; dsel.value = ""; } }
   else { dsel.value = state.dsm; if (dsel.value !== state.dsm) { state.dsm = ""; dsel.value = ""; } }
