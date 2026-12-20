@@ -701,7 +701,7 @@ body.on-home .logo .wm-o{animation:wm-glow 1.5s ease-in-out infinite}
 
   <section class="center" id="upload-center" hidden=""></section>
 
-  <footer>ACCELA ONE · v4.9<span class="ft-sep"> · </span><span class="ft-by">Developed &amp; maintained by <b class="ft-name">Mashfiq</b>, Product Executive, MKT, Renata PLC</span></footer>
+  <footer>ACCELA ONE · v5.0<span class="ft-sep"> · </span><span class="ft-by">Developed &amp; maintained by <b class="ft-name">Mashfiq</b>, Product Executive, MKT, Renata PLC</span></footer>
 
   <div class="modal" id="admin" hidden="">
     <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="admin-title">
@@ -1070,6 +1070,38 @@ for (let [y, m] = FIRST_MONTH.split("-").map(Number); `${y}-${String(m).padStart
   MONTHS.push([k, new Date(y, m - 1, 1).toLocaleString("en-US", { month: "short", year: "numeric" })]);
 }
 const isRunning = (k) => k === LATEST && !!DATA.months[k] && !DATA.months[k].final;
+
+// ================= TEAM LINE-UP (v5.0) =================
+// DATA.lineup = { from: "2026-01", file, updated, psos: { PSO: [RSM, DSM] }, dsms: { DSM: name }, rsms: { RSM: name } }
+// Uploaded in the Upload Center ("Team line-up"). From `from` onward, every section shows each PSO under its line-up
+// DSM and RSM: Field Force, Power Brand Tracker, Quality Quest, 4P Mirror, Rx trend and the Prescriber Hub.
+// Daily files uploaded later are mapped the same way each time the page opens.
+function applyLineup(D, L) {
+  if (!L || !L.psos) return 0;
+  const from = L.from || FIRST_MONTH, nd = (p) => (p != null && L.psos[p] ? L.psos[p][1] : null);
+  let n = 0;
+  const fix = (o) => { const d = nd(o.p); if (d && o.d !== d) { o.d = d; n++; } };
+  Object.entries(D.months || {}).forEach(([k, mm]) => { if (k >= from) (mm.psos || []).forEach(fix); });
+  Object.entries((D.brands && D.brands.months) || {}).forEach(([k, mm]) => { if (k >= from) (mm.psos || []).forEach(fix); });
+  Object.entries((D.qic && D.qic.months) || {}).forEach(([k, mm]) => { if (k >= from) (mm.rows || []).forEach((r) => { const d = nd(r[2]); if (d && r[0] !== d) { r[0] = d; n++; } }); });
+  [D.rx && D.rx.dict, D.trend && D.trend.dict].forEach((dict) => { if (dict && dict.pso) dict.pso.forEach((x) => { const d = nd(x[0]); if (d && x[1] !== d) { x[1] = d; n++; } }); });
+  if (D.pres && D.pres.dict) {
+    const P = D.pres, pd = (i) => nd(P.dict.pso[i]);
+    const di = (c) => { let i = P.dict.dsm.findIndex((x) => x[0] === c); if (i < 0) { P.dict.dsm.push([c, "", ""]); i = P.dict.dsm.length - 1; } return i; };
+    Object.values(P.months || {}).forEach((rows) => rows.forEach((r) => { const d = pd(r[1]); if (d) { const i = di(d); if (r[0] !== i) { r[0] = i; n++; } } }));
+    // 2025 baseline rows carry a PSO list: move the row only when none of its PSOs stays in the old DSM
+    (P.base || []).forEach((r) => { const ds = [...new Set((r[3] || []).map(pd).filter(Boolean))]; if (!ds.length || ds.includes(P.dict.dsm[r[0]][0])) return; r[0] = di(ds[0]); n++; });
+  }
+  if (L.dsms) D.dsms = { ...(D.dsms || {}), ...L.dsms };
+  return n;
+}
+const LINEUP = DATA.lineup || null;
+applyLineup(DATA, LINEUP);
+// RSM of a PSO (line-up first; a PSO not in the line-up takes its DSM's RSM)
+const DSM_RSM = (() => { const c = {}; if (LINEUP) Object.values(LINEUP.psos).forEach(([r, d]) => { (c[d] = c[d] || {})[r] = (c[d][r] || 0) + 1; });
+  return Object.fromEntries(Object.entries(c).map(([d, o]) => [d, Object.keys(o).sort((a, b) => o[b] - o[a])[0]])); })();
+const rsmOf = (p, d) => (LINEUP && LINEUP.psos[p] ? LINEUP.psos[p][0] : DSM_RSM[d] || "");
+const rsmName = (r) => (LINEUP && LINEUP.rsms[r]) || "";
 
 // ================= CATEGORIES (the calculation rules) =================
 const CATS = [
@@ -3480,6 +3512,11 @@ async function checkAdmin() {
 // ---------- Upload Center registry: one entry per report that takes a raw file ----------
 // Add a report here when it is built; its Upload button then appears under its hub.
 const UPLOADERS = [
+  { id: "lineup", hub: "sales", title: "Team line-up (RSM · DSM · PSO)", needs: "The ACCELA LINE UP file: RSM · DSM · CODE · NAME, one row per PSO, followed by each DSM's and RSM's name row", noMonth: true,
+    latest: () => LATEST,
+    status: () => { if (!LINEUP) return "Not set: teams come from each daily file";
+      const v = Object.values(LINEUP.psos); return `${new Set(v.map((x) => x[0])).size} RSMs · ${new Set(v.map((x) => x[1])).size} DSMs · ${v.length} PSOs · applied from ${monthLabel(LINEUP.from)}`; },
+    check: (X, buf) => lineupCheck(X, buf) },
   { id: "apd", hub: "sales", title: "Accela Portfolio Dashboard", needs: "The daily ACCELA PORTFOLIO DASHBOARD file (one sheet: AREA · PRODUCT NAME · MTD AMOUNT · MTD %ACH · MTD %GR · YTD AMOUNT · YTD %ACH · YTD %GR)",
     latest: () => { const y = yesterdayIso().slice(0, 7), l = APD_LATEST || LATEST; return y > l ? y : l; },   // daily file: default to the current month
     status: () => (APD_LATEST ? `${monthLabel(apdMonths()[0])} – ${monthLabel(APD_LATEST)} · ${apdUpTo(APD_LATEST)} · ${Object.keys(APD.months[APD_LATEST].b).length} brands` : "No data yet"),
@@ -4052,6 +4089,56 @@ function rxInhCheck(X, buf, ctx) {
     hist: { m: RX ? RX.month : LATEST, m2: null, final: true, upTo: null, n: L.list.length },
     flash: `Inhaler list published (${L.list.length} molecules).` };
 }
+// Team line-up file: one row per PSO (RSM · DSM · CODE · NAME); after each DSM's PSOs a row with only CODE = DSM code and
+// NAME = DSM name; after each RSM's DSMs a row with CODE = RSM code and NAME = RSM name.
+function lineupCheck(X, buf) {
+  const wb = X.read(buf, { type: "array" }), t = (v) => (v == null ? "" : String(v).trim());
+  let g = null, sheet = "";
+  for (const n of wb.SheetNames) { const r = X.utils.sheet_to_json(wb.Sheets[n], { header: 1, defval: null, raw: false }); if (r.some((x) => x && x.some((c) => norm(c) === "CODE"))) { g = r; sheet = n; break; } }
+  if (!g) return { errors: ["Not the line-up file. Expected a sheet with RSM and DSM in the first two columns, then CODE and NAME (one row per PSO, followed by each DSM's and RSM's name row)."], warnings: [] };
+  const hi = g.findIndex((r) => r && r.some((c) => norm(c) === "CODE")), H = g[hi].map(norm), iC = H.indexOf("CODE"), iN = H.findIndex((h, i) => i > iC && h.includes("NAME"));
+  if (iC < 2 || iN < 0) return { errors: [`Sheet "${sheet}": expected RSM and DSM in the two columns before CODE, and a NAME column after it.`], warnings: [] };
+  const iR = iC - 2, iD = iC - 1, errors = [], warnings = [];
+  const psos = {}, pname = {}, dsms = {}, rsms = {}, odd = [], seenD = new Set(), seenR = new Set();
+  g.slice(hi + 1).forEach((r, k) => {
+    if (!r) return;
+    const R = t(r[iR]), D = t(r[iD]), C = t(r[iC]), N = t(r[iN]), row = hi + k + 2;
+    if (/^page/i.test(R) || /TOTAL/i.test(N)) return;
+    if (R && D && C) { if (psos[C]) errors.push(`Row ${row}: PSO ${C} is listed twice.`); psos[C] = [R, D]; pname[C] = N; seenD.add(D); seenR.add(R); return; }
+    if (!R && !D && C) { if (seenD.has(C)) dsms[C] = N; else if (seenR.has(C)) rsms[C] = N; else odd.push(`row ${row} (${C})`); return; }
+    if (R || D || C) odd.push(`row ${row}`);
+  });
+  const P = Object.keys(psos);
+  if (!P.length) return { errors: [`Sheet "${sheet}": no PSO rows found (each needs RSM, DSM and CODE).`], warnings: [] };
+  if (errors.length) return { errors, warnings };
+  const allD = [...new Set(P.map((p) => psos[p][1]))].sort(), allR = [...new Set(P.map((p) => psos[p][0]))].sort((a, b) => a.length - b.length || (a < b ? -1 : 1));
+  const noD = allD.filter((d) => !dsms[d]), noR = allR.filter((r) => !rsms[r]);
+  if (noD.length) warnings.push(`No name row for DSM ${noD.join(", ")}: shown by code only.`);
+  if (noR.length) warnings.push(`No name row for RSM ${noR.join(", ")}: shown by code only.`);
+  if (odd.length) warnings.push(`Skipped rows not understood: ${odd.slice(0, 8).join(", ")}${odd.length > 8 ? "…" : ""}.`);
+  // compare with what the portal shows now (current line-up, else the latest Field Force month)
+  const cur = {}; (dataFor(LATEST) || { psos: [] }).psos.forEach((p) => { cur[p.p] = [rsmOf(p.p, p.d), p.d]; }); if (LINEUP) Object.assign(cur, LINEUP.psos);
+  const curR = new Set(Object.values(cur).map((x) => x[0]).filter(Boolean)), curD = new Set(Object.values(cur).map((x) => x[1]));
+  const newR = LINEUP ? allR.filter((r) => !curR.has(r)) : [], goneR = LINEUP ? [...curR].filter((r) => !seenR.has(r)).sort() : [], newD = allD.filter((d) => !curD.has(d)), goneD = [...curD].filter((d) => !seenD.has(d)).sort();
+  const movP = P.filter((p) => cur[p] && cur[p][1] !== psos[p][1]), notIn = Object.keys(cur).filter((p) => !psos[p]).sort(), notCur = P.filter((p) => !cur[p]);
+  if (notIn.length) warnings.push(`In the latest sales data but not in this line-up (they keep the DSM from their daily file): ${notIn.slice(0, 12).join(", ")}${notIn.length > 12 ? "…" : ""}.`);
+  const rRows = allR.map((r) => { const ds = allD.filter((d) => P.some((p) => psos[p][0] === r && psos[p][1] === d)), n = P.filter((p) => psos[p][0] === r).length;
+    return `<tr><td><b>${esc(r)}</b>${newR.includes(r) ? ' <span class="pill good">new</span>' : ""}</td><td>${esc(rsms[r] || "")}</td><td>${ds.map((d) => (newD.includes(d) ? `<b>${esc(d)}</b>*` : esc(d))).join(", ")}</td><td class="num">${n}</td></tr>`; }).join("");
+  const li = (lbl, arr) => (arr.length ? `<li>${lbl}: <b>${arr.map(esc).join(", ")}</b></li>` : "");
+  const lineup = { from: FIRST_MONTH, file: ADMIN.file ? ADMIN.file.name : "", psos, dsms, rsms };
+  return { errors: [], warnings,
+    html: `<div class="msg ok"><b>Ready: ${allR.length} RSMs · ${allD.length} DSMs · ${P.length} PSOs (sheet "${esc(sheet)}")</b>
+      <p class="muted">Applied to every month from ${monthLabel(FIRST_MONTH)}: Field Force, Power Brand Tracker, Quality Quest, 4P Mirror, Rx trend and Prescriber Hub. Sales numbers are not changed; only which DSM and RSM each PSO is counted under.</p>
+      ${LINEUP ? "" : '<p class="muted">First line-up: the RSMs are set for the first time (the daily files\' RSM column was not stored before).</p>'}
+      <ul>${li("New RSMs", newR.map((r) => `${r} ${rsms[r] || ""}`))}${li("RSM codes no longer used", goneR)}${li("New DSMs", newD.map((d) => `${d} ${dsms[d] || ""}`))}${li("DSM codes no longer used", goneD)}
+        ${li("PSOs moving to another DSM", movP.map((p) => `${p} ${cur[p][1]} → ${psos[p][1]}`))}${li("New PSO codes", notCur)}</ul></div>
+      <div class="tablebox"><table><thead><tr><th>RSM</th><th>Name</th><th>DSMs</th><th class="num">PSOs</th></tr></thead><tbody>${rRows}</tbody></table></div>
+      ${newD.length ? '<p class="muted">* new DSM</p>' : ""}`,
+    apply: (next) => { lineup.updated = new Date().toISOString(); next.lineup = lineup; applyLineup(next, lineup); },
+    hist: { m: LATEST, m2: null, final: true, upTo: null, n: P.length },
+    flash: `Team line-up published: ${allR.length} RSMs · ${allD.length} DSMs · ${P.length} PSOs, applied from ${monthLabel(FIRST_MONTH)}.` };
+}
+
 function rxTopCheck(X, buf, ctx) {
   const wb = X.read(buf, { type: "array" });
   const top = rxTopFrom(X, wb);
