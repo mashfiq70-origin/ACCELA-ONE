@@ -701,7 +701,7 @@ body.on-home .logo .wm-o{animation:wm-glow 1.5s ease-in-out infinite}
 
   <section class="center" id="upload-center" hidden=""></section>
 
-  <footer>ACCELA ONE · v5.4<span class="ft-sep"> · </span><span class="ft-by">Developed &amp; maintained by <b class="ft-name">Mashfiq</b>, Product Executive, MKT, Renata PLC</span></footer>
+  <footer>ACCELA ONE · v5.5<span class="ft-sep"> · </span><span class="ft-by">Developed &amp; maintained by <b class="ft-name">Mashfiq</b>, Product Executive, MKT, Renata PLC</span></footer>
 
   <div class="modal" id="admin" hidden="">
     <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="admin-title">
@@ -1214,7 +1214,7 @@ function dsiCarry(prev, cur, snap) {
 }
 const dsiSnapFF = (m) => ({ cats: m.cats, psos: m.psos.map((p) => { const o = { p: p.p }; ["all", "t12", "mer", "taz"].forEach((k) => { if (p[k]) o[k] = [p[k][0], 0]; }); return o; }) });
 const dsiSnapPB = (m) => ({ brands: m.brands, psos: m.psos.map((p) => ({ p: p.p, v: p.v.map((x, i) => (i % 2 ? 0 : x)) })) });
-const dsiSnapAPD = (m) => ({ b: Object.fromEntries(Object.entries(m.b).map(([br, o]) => [br, { n: o.n ? o.n[0] : null, a: o.a ? o.a[0] : null, d: o.d ? o.d[0] : null }])) });
+const dsiSnapAPD = (m) => ({ b: Object.fromEntries(Object.entries(m.b).map(([br, o]) => [br, { n: o.n ? o.n[0] : null, a: o.a ? o.a[0] : null, d: o.d ? o.d[0] : o.A1 || o.A5 ? (o.A1 ? o.A1[0] : 0) + (o.A5 ? o.A5[0] : 0) : null, ...Object.fromEntries(RSM_MAIN.filter((z) => o[z]).map((z) => [z, o[z][0]])) }])) });
 function dsiCalc(s, b, s7, ctx) {
   const o = { a: b > 0 ? (s / b) * 100 : NaN, dsi: null, pred: null, req: null, perDay: null };
   if (!ctx || !(b > 0)) return o;
@@ -1277,6 +1277,10 @@ table.pbt.dsiw,table.pbd.dsiw,table.apdt.dsiw{table-layout:auto;min-width:900px}
 tr.rsm-row{cursor:pointer}tr.rsm-row:hover td{background:var(--accent-soft)}tr.rsm-row:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
 table.rsmt td.name{min-width:170px}
 .rk.top{display:inline-grid;place-items:center;place-content:center;gap:0;border-bottom:0;padding:0 6px}
+table.apdmx{width:100%;min-width:640px;table-layout:auto}table.apdmx th,table.apdmx td{padding:7px 10px;white-space:nowrap}table.apdmx td.num{font-weight:600}table.apdmx thead th small{font-weight:500;opacity:.75}table.apdmx thead th{position:sticky;top:0;z-index:1}
+table.apdmx td:first-child,table.apdmx th:first-child{position:sticky;left:0;background:var(--surface)}table.apdmx th:first-child{background:var(--head);z-index:2}
+td.mx-good{background:var(--good-bg);color:var(--good)}td.mx-warn{background:var(--warn-bg);color:var(--warn)}td.mx-bad{color:var(--bad)}td.mxacc{border-left:2px solid var(--line)}tr.mxtot td{border-top:2px solid var(--line)}
+.report table.apdrb{min-width:860px}
 table.rsmq{min-width:860px;table-layout:auto}table.rsmq td{white-space:nowrap}table.rsmq tfoot td{background:var(--head);font-weight:600}table.rsmq th{white-space:normal;vertical-align:bottom}
 #ctl-slot .controls:has(#pso-f:not([hidden])) select,#ctl-slot .controls:has(#rsm-f:not([hidden])):has(#ing-f:not([hidden])) select{width:180px}.report table.rsmt.dsiw .dsmc small{display:block!important}
 .kpi .k small.kpi-tag{font-size:10.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;background:var(--accent-soft);color:var(--accent-ink);border-radius:5px;padding:1px 6px;margin-left:4px;vertical-align:1px}
@@ -2396,9 +2400,16 @@ const APD_CATS = [
 const APD_AREAS = [
   { id: "n", title: "NATIONAL", note: "Renata, all teams" },
   { id: "a", title: "ACCELA", note: "Accela team" },
-  { id: "d", title: "DHAKA-K", note: "Accela · Dhaka-K" },
-  { id: "o", title: "Outside Dhaka", note: "Accela minus Dhaka-K" },
+  { id: "d", title: "ACCELA DHAKA", note: "DHAKA-K + DHAKA-K2 (A1 + A5)" },
+  { id: "o", title: "Outside Dhaka", note: "Accela minus Accela Dhaka" },
 ];
+// region names and their order on this dashboard
+const APD_RN = { A1: "DHAKA-K", A5: "DHAKA-K2", A2: "FARIDPUR-K", A3: "MYMENSINGH-K", A4: "JASHORE-K" };
+const apdOrd = () => ["A1", "A5", "A2", "A3", "A4", "REST"].filter((z) => rsmGroups().includes(z));
+const apdRN = (z) => (z === "REST" ? "Rest" : `${APD_RN[z]} (${z})`);
+const apdRTh = (z) => (z === "REST" ? "Rest" : `${APD_RN[z]}<br><small>${z}</small>`);
+const apdRTitle = (z) => (z === "REST" ? rsmTitle(z) : `${apdRN(z)} · ${rsmName(z)}`);
+const apdRAreas = () => [APD_AREAS[0], APD_AREAS[1], ...apdOrd().map((z) => ({ id: z, title: apdRN(z), note: rsmWho(z), go: true }))];
 const apdMonths = () => Object.keys(APD.months).sort();
 const APD_LATEST = apdMonths().pop() || null;
 const apdName = (b) => APD.names[b] || b;
@@ -2421,21 +2432,43 @@ const APD_D = (() => {
   keys.forEach((k, i) => {
     const pk = keys[i - 1], prev = pk && +pk.slice(0, 4) === +k.slice(0, 4) && pk === addMonthsQ(k, -1) ? out[pk] : null;
     const first = k.slice(5) === "01";
-    out[k] = {};
+    out[k] = {}; const split = Object.values(APD.months[k].b).some((o) => o.A5);
     Object.entries(APD.months[k].b).forEach(([br, ar]) => {
       out[k][br] = {};
-      ["n", "a", "d"].forEach((z) => { const p = prev && prev[br] && prev[br][z]; out[k][br][z] = apdDerive(ar[z], p ? p.y.slice(1) : null, first); });
+      ["n", "a", "d", ...RSM_MAIN].forEach((z) => { if (!ar[z]) { out[k][br][z] = null; return; } const p = prev && prev[br] && prev[br][z]; out[k][br][z] = apdDerive(ar[z], p ? p.y.slice(1) : null, first); });
+      const o = out[k][br];
+      if (!ar.d && (o.A1 || o.A5)) o.d = Object.fromEntries(["m", "y"].map((q) => [q, apdSum([o.A1 && o.A1[q], o.A5 && o.A5[q]])]));
+      else if (!ar.A1 && o.d && split) o.A1 = Object.fromEntries(["m", "y"].map((q) => [q, apdSub(o.d[q], [o.A5 && o.A5[q]])]));
     });
   });
   return out;
 })();
+// ---- RSM regions (v5.5) ----
+// The file gives A2, A3, A4 and A5 (raw line per brand, like the other areas). Accela Dhaka = A1 + A5, so
+// A1 = Accela Dhaka − A5 unless the file has its own A1 rows; Rest = Accela − A1 … A5.
+const APD_REG_IN = ["A2", "A3", "A4", "A5"];
+const apdRegCache = {};
+const apdHasReg = (k) => { if (!(k in apdRegCache)) { const b = APD.months[k] ? Object.values(APD.months[k].b) : []; apdRegCache[k] = rsmGroups().length > 0 && APD_REG_IN.every((z) => b.some((o) => o[z])); } return apdRegCache[k]; };
+function apdSub(A, list) {   // A − every line in list; a line without budget / last year counts as 0; rounding dust → 0
+  const out = [A[0], A[1], A[2]];
+  list.forEach((v) => { if (v) [0, 1, 2].forEach((i) => { if (out[i] != null) out[i] -= v[i] || 0; }); });
+  return out.map((v, i) => (v == null ? null : Math.abs(v) < (i ? Math.max(50, Math.abs(A[i]) * 1e-4) : 1) ? 0 : v));
+}
+function apdRegVal(d, z, mode) {
+  const g = (x) => (d[x] ? d[x][mode] : null);
+  if (!APD_REG_IN.some((x) => d[x])) return null;
+  const a1 = d.A1 ? g("A1") : d.d ? apdSub(g("d"), [g("A5")]) : null;
+  if (z === "A1") return a1;
+  return d.a && a1 ? apdSub(g("a"), [a1, ...APD_REG_IN.map(g)]) : null;
+}
 // [sales, budget, ly] for one brand/area in a month ("m") or year-to-date ("y")
 function apdVal(k, br, z, mode) {
   const d = APD_D[k] && APD_D[k][br]; if (!d) return null;
+  if (z === "REST" || (z === "A1" && !d.A1)) return apdRegVal(d, z, mode);
   if (z === "o") { const a = d.a, dk = d.d; if (!a || !dk) return null; const A = a[mode], D = dk[mode]; return [A[0] - D[0], A[1] == null || D[1] == null ? null : A[1] - D[1], A[2] == null || D[2] == null ? null : A[2] - D[2]]; }
   return d[z] ? d[z][mode] : null;
 }
-const apdSum = (list) => { if (!list.some(Boolean)) return null; let s = 0, b = 0, l = 0; list.forEach((v) => { if (!v) return; s += v[0]; b += v[1] || 0; l += v[2] || 0; }); return [s, b, l]; };
+function apdSum(list) { if (!list.some(Boolean)) return null; let s = 0, b = 0, l = 0; list.forEach((v) => { if (!v) return; s += v[0]; b += v[1] || 0; l += v[2] || 0; }); return [s, b, l]; }
 const apdAch = (v) => (v && v[1] > 0 ? (v[0] / v[1]) * 100 : NaN);
 const apdGr = (v) => (v && v[2] > 0 ? (v[0] / v[2] - 1) * 100 : NaN);
 const apdGrHtml = (g) => (!isFinite(g) ? `<span class="muted">–</span>` : `<span class="${g >= 0 ? "up" : "down"}">${g >= 0 ? "▲" : "▼"} ${Math.abs(g).toFixed(1)}%</span>`);
@@ -2450,20 +2483,26 @@ function buildAPD() {
   const m = APD.months[k];
   if (!m) return `<div class="nodata"><b>No portfolio data for ${monthLabel(k)} yet</b>This month appears once its files are uploaded.</div>`;
   const brands = Object.keys(m.b).filter((b) => cat.has(b));
+  const hasReg = apdHasReg(k), reg = hasReg ? state.rsm : "";
   const tot = {}; APD_AREAS.forEach((A) => { tot[A.id] = apdSum(brands.map((b) => apdVal(k, b, A.id, mode))); });
+  if (hasReg) apdOrd().forEach((z) => { tot[z] = apdSum(brands.map((b) => apdVal(k, b, z, mode))); });
   const missing = APD_AREAS.filter((A) => A.id !== "o" && !tot[A.id]).map((A) => A.title);
   const share = tot.a && tot.n && tot.n[0] ? (tot.a[0] / tot.n[0]) * 100 : NaN;
   const period = isY ? `Year 2026 · ${monthLabel(apdMonths().find((x) => x.slice(0, 4) === k.slice(0, 4)) || k).slice(0, 3)}–${monthLabel(k).slice(0, 3)}${apdRunning(k) ? ` (${monthLabel(k).slice(0, 3)} running)` : ""}` : monthLabel(k);
   const dctx = !isY && apdRunning(k) ? dsiCtx(m, k) : null;
   const d7z = (z) => brands.reduce((t, br) => t + ((m.d7.b[br] && m.d7.b[br][z]) || 0), 0);
-  const d7tot = (A) => (!m.d7 ? null : A.id === "o" ? d7z("a") - d7z("d") : d7z(A.id));   // starting-day sales of this area, same product group
+  const d7reg = m.d7 && Object.values(m.d7.b).some((o) => APD_REG_IN.some((z) => o[z] != null)), d7A1 = () => (Object.values(m.d7.b).some((o) => o.A1 != null) ? d7z("A1") : d7z("d") - d7z("A5"));
+  const d7tot = (A) => (!m.d7 ? null : A.id === "o" ? d7z("a") - d7z("d") : A.id === "REST" || RSM_MAIN.includes(A.id) ? (!d7reg ? null : A.id === "A1" ? d7A1() : A.id === "REST" ? d7z("a") - d7A1() - APD_REG_IN.reduce((t, z) => t + d7z(z), 0) : d7z(A.id)) : d7z(A.id));   // starting-day sales of this area, same product group
   const dcalc = (A, v) => dsiCalc(v ? v[0] : 0, v ? v[1] : 0, d7tot(A), dctx);
-  const row = (A, v, extra = "") => `<tr class="${extra}"><td class="apd-area"><b>${A.title}</b><small>${A.note}</small></td>
+  const areas = hasReg ? apdRAreas() : APD_AREAS;
+  const row = (A, v, extra = "") => `<tr class="${extra}${A.go ? " rsm-row" : ""}" ${A.go ? `data-rsmgo="${A.id}" tabindex="0"` : ""}><td class="apd-area"><b>${A.title}</b><small>${A.note}</small></td>
       <td class="num">${v ? tk(v[0]) : "–"}</td><td class="num">${v && v[1] ? tk(v[1]) : "–"}</td>
-      <td class="num"><span class="pill ${tone(apdAch(v))}">${pct(apdAch(v))}</span></td><td class="barcell">${apdBar(apdAch(v))}</td><td class="num delta">${apdGrHtml(apdGr(v))}</td>${dctx ? dsiCells(dcalc(A, v)) : ""}</tr>`;
+      <td class="num"><span class="pill ${tone(apdAch(v))}">${pct(apdAch(v))}</span></td><td class="barcell">${apdBar(apdAch(v))}</td><td class="num delta">${apdGrHtml(apdGr(v))}</td>${hasReg && !dctx ? `<td class="num">${v && tot.a && tot.a[0] && A.id !== "n" ? ((v[0] / tot.a[0]) * 100).toFixed(1) + "%" : "–"}</td>` : ""}${dctx ? dsiCells(dcalc(A, v)) : ""}</tr>`;
+  const R = { k, mode, cat, brands, period, dctx, dcalc, tot, reg, isY };
+  if (reg) return apdRegionPage(R);
   const sorted = [...brands].sort((x, y) => (state.apdSort === "sales" ? ((apdVal(k, y, "a", mode) || [0])[0] - (apdVal(k, x, "a", mode) || [0])[0]) : 0) || apdName(x).localeCompare(apdName(y)));
-  const brandRows = sorted.map((b) => APD_AREAS.map((A, i) => { const v = apdVal(k, b, A.id, mode);
-    return `<tr class="${i === 0 ? "bstart" : ""} ${A.id === "a" ? "acc" : ""}">${i === 0 ? `<td class="apd-brand" rowspan="4"><b>${esc(apdName(b))}</b>${apdList("t12").includes(b) ? `<small>Top 12</small>` : ""}${apdList("inh").includes(b) ? `<small>Inhaler</small>` : ""}</td>` : ""}
+  const brandRows = sorted.map((b) => areas.filter((A) => A.id !== "REST").map((A, i, all) => { const v = apdVal(k, b, A.id, mode);
+    return `<tr class="${i === 0 ? "bstart" : ""} ${A.id === "a" ? "acc" : ""}">${i === 0 ? `<td class="apd-brand" rowspan="${all.length}"><b>${esc(apdName(b))}</b>${apdList("t12").includes(b) ? `<small>Top 12</small>` : ""}${apdList("inh").includes(b) ? `<small>Inhaler</small>` : ""}</td>` : ""}
       <td class="apd-area2">${A.title}</td><td class="num">${v ? tk(v[0]) : "–"}</td><td class="num">${v && v[1] ? tk(v[1]) : v ? `<span class="muted">no budget</span>` : "–"}</td>
       <td class="num"><span class="pill ${tone(apdAch(v))}">${pct(apdAch(v))}</span></td><td class="num delta">${apdGrHtml(apdGr(v))}</td></tr>`; }).join("")).join("");
   return `<div class="apd">
@@ -2473,10 +2512,11 @@ function buildAPD() {
     ${dctx ? dsiStrip(dcalc(APD_AREAS.find((A) => A.id === "a"), tot.a), dctx, `Accela · ${cat.title}`) : ""}
     ${missing.length ? `<div class="msg warn"><b>Not uploaded for ${esc(monthLabel(k))}:</b> ${esc(missing.join(", "))}</div>` : ""}
     <div>
-      <div class="board-h"><h3><span class="dot" style="--c:var(--accent)"></span>Total Sales Window</h3><span>${esc(cat.title)} · ${esc(period)}</span></div>
-      <div class="tablebox apd-box"><table class="apdt${dctx ? " dsiw" : ""}"><thead><tr><th>Area</th><th class="num">Sales (Tk)</th><th class="num">Budget (Tk)</th><th class="num">Ach</th><th>Progress to budget</th><th class="num">Gr</th>${dctx ? dsiHead() : ""}</tr></thead>
-      <tbody>${APD_AREAS.map((A) => row(A, tot[A.id], A.id === "a" ? "acc" : "")).join("")}</tbody></table></div>
+      <div class="board-h"><h3><span class="dot" style="--c:var(--accent)"></span>Total Sales Window</h3><span>${esc(cat.title)} · ${esc(period)}${hasReg ? " · tap a region to open it" : ""}</span></div>
+      <div class="tablebox apd-box"><table class="apdt${dctx ? " dsiw" : ""}"><thead><tr><th>Area</th><th class="num">Sales (Tk)</th><th class="num">Budget (Tk)</th><th class="num">Ach</th><th>Progress to budget</th><th class="num">Gr</th>${hasReg && !dctx ? `<th class="num">Share of Accela</th>` : ""}${dctx ? dsiHead() : ""}</tr></thead>
+      <tbody>${areas.map((A) => row(A, tot[A.id], A.id === "a" ? "acc" : "")).join("")}</tbody></table></div>
     </div>
+    ${hasReg ? apdRegions(R) : rsmGroups().length ? `<div class="msg warn"><b>No RSM figures for ${esc(monthLabel(k))} yet.</b> They appear once the daily file has the rows DHAKA-K, DHAKA-K2, FARIDPUR-K, MYMENSINGH-K and JASHORE-K${apdMonths().some(apdHasReg) ? ". Pick another month to see the regions." : ", or the RSM history files are uploaded."}</div>` : ""}
     <div>
       <div class="board-h"><h3><span class="dot" style="--c:var(--accent)"></span>Brandwise Sales Window</h3>
         <span class="seg apd-sort" role="group" aria-label="Sort"><button data-apdsort="az" aria-pressed="${state.apdSort !== "sales"}">A–Z</button><button data-apdsort="sales" aria-pressed="${state.apdSort === "sales"}">Accela sales</button></span></div>
@@ -2484,13 +2524,140 @@ function buildAPD() {
       <tbody>${brandRows || `<tr><td colspan="6" class="muted">No brands in this group.</td></tr>`}</tbody></table></div>
     </div>
     <div class="legend"><span style="--c:var(--good)">100%+</span><span style="--c:var(--warn)">90–99%</span><span style="--c:var(--bad)">Below 90%</span><span style="--c:var(--fg)">Budget line (100%)</span></div>
-    <p class="muted">Source: the daily ACCELA PORTFOLIO DASHBOARD file (AREA = NATIONAL, ACCELA, ACCELA DHAKA). Budget and last-year sales are worked out from each brand's %Ach and %Gr, so the totals match the report.</p>
+    <p class="muted">Source: the daily ACCELA PORTFOLIO DASHBOARD file (AREA = NATIONAL, ACCELA, then the regions). ${hasReg ? "DHAKA-K (A1) does not include DHAKA-K2 (A5). Rest = Accela minus the five regions. " : ""}Budget and last-year sales are worked out from each brand's %Ach and %Gr, so the totals match the report.</p>
+  </div>`;
+}
+// ---------- RSM regions on the dashboard (v5.5) ----------
+state.apdMx = "ach";
+const APD_CATBTN = (cat) => `<div class="seg" role="group" aria-label="Product group">${APD_CATS.map((c) => `<button data-apdcat="${c.id}" aria-pressed="${c.id === cat.id}">${c.title}</button>`).join("")}</div>`;
+const apdRegTot = (R, z) => apdSum(R.brands.map((b) => apdVal(R.k, b, z, R.mode)));
+const apdYearMonths = (k) => apdMonths().filter((x) => x.slice(0, 4) === k.slice(0, 4) && x <= k);
+// national view: regions side by side, brand × region grid, month by month
+function apdRegions(R) {
+  const G = apdOrd();
+  const cols = [...G, "a"], V = (b, z) => apdVal(R.k, b, z, R.mode), mx = state.apdMx;
+  const grid = [...R.brands].sort((x, y) => (state.apdSort === "sales" ? ((V(y, "a") || [0])[0] - (V(x, "a") || [0])[0]) : 0) || apdName(x).localeCompare(apdName(y)));
+  const cell = (v, z) => { const c = z === "a" ? " mxacc" : ""; if (!v) return `<td class="num${c}">–</td>`;
+    if (mx === "sales") return `<td class="num${c}">${tk(v[0])}</td>`;
+    const x = mx === "gr" ? apdGr(v) : apdAch(v); if (!isFinite(x)) return `<td class="num${c}"><span class="muted">–</span></td>`;
+    return mx === "gr" ? `<td class="num${c}"><span class="${x >= 0 ? "up" : "down"}">${x >= 0 ? "+" : "−"}${Math.abs(x) >= 1000 ? "999" : Math.abs(x).toFixed(0)}%</span></td>` : `<td class="num mx-${tone(x)}${c}">${Math.round(x)}%</td>`; };
+  const ms = apdYearMonths(R.k).filter(apdHasReg), mTot = (mk, z) => apdSum(R.brands.map((b) => apdVal(mk, b, z, "m")));
+  return `<div>
+      <div class="board-h"><h3><span class="dot" style="--c:var(--accent)"></span>Brand by region</h3><span class="seg apd-sort" role="group" aria-label="Show">${[["ach", "Ach"], ["gr", "Growth"], ["sales", "Sales"]].map(([id, t]) => `<button data-apdmx="${id}" aria-pressed="${mx === id}">${t}</button>`).join("")}</span></div>
+      <div class="tablebox apd-tall"><table class="apdmx"><thead><tr><th>Brand</th>${G.map((z) => `<th class="num">${apdRTh(z)}</th>`).join("")}<th class="num">Accela</th></tr></thead>
+      <tbody>${grid.map((b) => `<tr><td><b>${esc(apdName(b))}</b>${apdList("t12").includes(b) ? ` <small class="muted">Top 12</small>` : ""}</td>${cols.map((z) => cell(V(b, z), z)).join("")}</tr>`).join("")}</tbody></table></div></div>
+    ${ms.length > 1 ? `<div>
+      <div class="board-h"><h3><span class="dot" style="--c:var(--accent)"></span>Region achievement month by month</h3><span>${esc(R.cat.title)} · each month on its own</span></div>
+      <div class="tablebox"><table class="apdmx"><thead><tr><th>Region</th>${ms.map((x) => `<th class="num">${monthLabel(x).slice(0, 3)}</th>`).join("")}</tr></thead>
+      <tbody>${cols.map((z) => `<tr ${z === "a" ? `class="mxtot"` : `class="rsm-row" data-rsmgo="${z}" tabindex="0"`}><td><b>${z === "a" ? "Accela" : apdRN(z)}</b>${z === "a" ? "" : ` <small class="muted">${esc(rsmWho(z))}</small>`}</td>${ms.map((x) => { const a = apdAch(mTot(x, z)); return `<td class="num mx-${tone(a)}">${isFinite(a) ? Math.round(a) + "%" : "–"}</td>`; }).join("")}</tr>`).join("")}</tbody></table></div></div>` : ""}`;
+}
+// one region: its totals, every brand against Accela, month by month
+function apdRegionPage(R) {
+  const z = R.reg, v = apdRegTot(R, z), acc = R.tot.a, nat = R.tot.n, ctx = R.dctx, who = apdRN(z);
+  const V = (b, x) => apdVal(R.k, b, x, R.mode), gap = (b) => apdAch(V(b, z)) - apdAch(V(b, "a"));
+  const row = (id, t, note, x, cls) => `<tr class="${cls}"><td class="apd-area"><b>${esc(t)}</b><small>${esc(note)}</small></td><td class="num">${x ? tk(x[0]) : "–"}</td><td class="num">${x && x[1] ? tk(x[1]) : "–"}</td>
+    <td class="num"><span class="pill ${tone(apdAch(x))}">${pct(apdAch(x))}</span></td><td class="barcell">${apdBar(apdAch(x))}</td><td class="num delta">${apdGrHtml(apdGr(x))}</td>${ctx ? dsiCells(R.dcalc({ id }, x)) : ""}</tr>`;
+  const so = state.apdSort, rows = [...R.brands].sort((x, y) => (so === "sales" ? (V(y, z) || [0])[0] - (V(x, z) || [0])[0] : so === "gap" ? (isFinite(gap(x)) ? gap(x) : 1e9) - (isFinite(gap(y)) ? gap(y) : 1e9) : 0) || apdName(x).localeCompare(apdName(y)));
+  const hit = R.brands.filter((b) => apdAch(V(b, z)) >= 100).length, withB = R.brands.filter((b) => { const x = V(b, z); return x && x[1] > 0; }).length;
+  const ms = apdYearMonths(R.k).filter(apdHasReg);
+  return `<div class="apd">
+    ${APD_CATBTN(R.cat)}
+    <div class="formula">${esc(R.cat.title)}: ${esc(R.cat.note)} · ${R.brands.length} brand${R.brands.length === 1 ? "" : "s"} · ${esc(z === "REST" ? regionNote(z) : apdRTitle(z))} · ${esc(R.period)}</div>
+    ${kpis([["Region sales (Tk)", v ? tk(v[0]) : "–", v && acc && acc[0] ? `${((v[0] / acc[0]) * 100).toFixed(1)}% of Accela sales` : ""], ["Region achievement", pct(apdAch(v)), `Accela ${pct(apdAch(acc))}`], ["Region growth", apdGrHtml(apdGr(v)), `Accela ${apdGrHtml(apdGr(acc))}`], ["Brands at 100%+", `${hit}<small> of ${withB}</small>`]])}
+    ${ctx ? dsiStrip(R.dcalc({ id: z }, v), ctx, `${who} · ${R.cat.title}`) : ""}
+    <div><div class="board-h"><h3><span class="dot" style="--c:var(--accent)"></span>Total Sales Window</h3><span>${esc(R.cat.title)} · ${esc(R.period)}</span></div>
+      <div class="tablebox apd-box"><table class="apdt${ctx ? " dsiw" : ""}"><thead><tr><th>Area</th><th class="num">Sales (Tk)</th><th class="num">Budget (Tk)</th><th class="num">Ach</th><th>Progress to budget</th><th class="num">Gr</th>${ctx ? dsiHead() : ""}</tr></thead>
+      <tbody>${row("n", "NATIONAL", "Renata, all teams", nat, "")}${row("a", "ACCELA", "Accela team", acc, "")}${row(z, who, rsmWho(z), v, "acc")}</tbody></table></div></div>
+    <div><div class="board-h"><h3><span class="dot" style="--c:var(--accent)"></span>Brandwise Sales Window</h3>
+        <span class="seg apd-sort" role="group" aria-label="Sort">${[["az", "A–Z"], ["sales", "Sales"], ["gap", "Weakest vs Accela"]].map(([id, t]) => `<button data-apdsort="${id}" aria-pressed="${so === id}">${t}</button>`).join("")}</span></div>
+      <div class="tablebox apd-tall"><table class="apdt apdrb"><thead><tr><th>Brand</th><th class="num">Sales (Tk)</th><th class="num">Budget (Tk)</th><th class="num">Ach</th><th class="num">Accela ach</th><th class="num">vs Accela</th><th class="num">Gr</th><th class="num">Share of Accela</th></tr></thead>
+      <tbody>${rows.map((b) => { const x = V(b, z), a = V(b, "a"), g = gap(b); return `<tr><td class="apd-area"><b>${esc(apdName(b))}</b>${apdList("t12").includes(b) || apdList("inh").includes(b) ? `<small>${[apdList("t12").includes(b) ? "Top 12" : "", apdList("inh").includes(b) ? "Inhaler" : ""].filter(Boolean).join(" · ")}</small>` : ""}</td>
+        <td class="num">${x ? tk(x[0]) : "–"}</td><td class="num">${x && x[1] ? tk(x[1]) : x ? `<span class="muted">no budget</span>` : "–"}</td><td class="num"><span class="pill ${tone(apdAch(x))}">${pct(apdAch(x))}</span></td><td class="num">${pct(apdAch(a))}</td>
+        <td class="num">${isFinite(g) ? `<span class="${g >= 0 ? "up" : "down"}">${g >= 0 ? "+" : "−"}${Math.abs(g).toFixed(1)} pts</span>` : "–"}</td><td class="num delta">${apdGrHtml(apdGr(x))}</td><td class="num">${x && a && a[0] ? ((x[0] / a[0]) * 100).toFixed(1) + "%" : "–"}</td></tr>`; }).join("")}</tbody></table></div></div>
+    ${ms.length > 1 ? `<div><div class="board-h"><h3><span class="dot" style="--c:var(--accent)"></span>Month by month · ${esc(who)}</h3><span>${esc(R.cat.title)} · each month on its own</span></div>
+      <div class="tablebox"><table class="apdt apdrb"><thead><tr><th>Month</th><th class="num">Sales (Tk)</th><th class="num">Budget (Tk)</th><th class="num">Ach</th><th class="num">Accela ach</th><th>Progress to budget</th><th class="num">Gr</th></tr></thead>
+      <tbody>${ms.map((x) => { const t = (q) => apdSum(R.brands.map((b) => apdVal(x, b, q, "m"))), w = t(z); return `<tr class="${x === R.k && !R.isY ? "acc" : ""}"><td><b>${monthLabel(x)}</b>${apdRunning(x) ? ` <small class="muted">running</small>` : ""}</td><td class="num">${w ? tk(w[0]) : "–"}</td><td class="num">${w && w[1] ? tk(w[1]) : "–"}</td><td class="num"><span class="pill ${tone(apdAch(w))}">${pct(apdAch(w))}</span></td><td class="num">${pct(apdAch(t("a")))}</td><td class="barcell">${apdBar(apdAch(w))}</td><td class="num delta">${apdGrHtml(apdGr(w))}</td></tr>`; }).join("")}</tbody></table></div></div>` : ""}
+    <div class="legend"><span style="--c:var(--good)">100%+</span><span style="--c:var(--warn)">90–99%</span><span style="--c:var(--bad)">Below 90%</span></div>
+    <p class="muted">Source: the daily ACCELA PORTFOLIO DASHBOARD file. ${z === "A1" ? "DHAKA-K (A1) does not include DHAKA-K2 (A5). " : z === "REST" ? "Rest = Accela minus the five regions. " : ""}Budget and last-year sales are worked out from each brand's %Ach and %Gr.</p>
   </div>`;
 }
 document.addEventListener("click", (e) => {
+  const x = e.target.closest("[data-apdmx]"); if (x) { state.apdMx = x.dataset.apdmx; renderReport(); return; }
   const c = e.target.closest("[data-apdcat]"); if (c) { state.apdCat = c.dataset.apdcat; renderReport(); return; }
   const s = e.target.closest("[data-apdsort]"); if (s) { state.apdSort = s.dataset.apdsort; renderReport(); }
 });
+
+// ---------- Upload helpers: RSM regions ----------
+// totals per region the dashboard's way (a brand with no sales gets its budget from the year-to-date difference)
+function apdRegSB(list) {
+  const der = {};   // month → area → brand → { m, y }
+  return list.map(([k, x]) => {
+    const pk = addMonthsQ(k, -1), same = pk.slice(0, 4) === k.slice(0, 4), first = k.slice(5) === "01"; der[k] = {};
+    const o = {}; Object.keys(x).forEach((z) => { const pd = !same ? null : der[pk] ? der[pk][z] : null; der[k][z] = {};
+      Object.entries(x[z]).forEach(([b, raw]) => { const p = pd ? pd[b] : same && APD_D[pk] && APD_D[pk][b] ? APD_D[pk][b][z] : null; der[k][z][b] = apdDerive(raw, p ? p.y.slice(1) : null, first); });
+      o[z] = Object.keys(x.a).reduce((t, b) => { const v = der[k][z][b]; return v ? [t[0] + v.m[0], t[1] + (v.m[1] || 0)] : t; }, [0, 0]); });
+    if (!o.A1) o.A1 = [o.d[0] - o.A5[0], o.d[1] - o.A5[1]];
+    o.REST = RSM_MAIN.reduce((t, z) => [t[0] - o[z][0], t[1] - o[z][1]], o.a); o.ACC = o.a; return o; });
+}
+function apdRegPreview(list) {   // [[month, { a, d, A2 … }]]
+  const cols = ["ACC", ...apdOrd()], sb = apdRegSB(list);
+  return `<div class="tablebox"><table><thead><tr><th>Regions (Tk)</th>${cols.map((c) => `<th class="num">${c === "ACC" ? "Accela" : apdRTh(c)}</th>`).join("")}</tr></thead><tbody>${list.map(([k], i) => { const o = sb[i]; return `<tr><td>${monthLabel(k)}</td>${cols.map((c) => `<td class="num">${tk(o[c][0])}<br><small class="muted">${o[c][1] > 0 ? pct((o[c][0] / o[c][1]) * 100) : "–"}</small></td>`).join("")}</tr>`; }).join("")}</tbody></table></div>`;
+}
+// do the regions fit inside Accela and Accela Dhaka, brand by brand?
+function apdRegIssues(per) {
+  const S = (z, b) => (per[z] && per[z].rows[b] ? per[z].rows[b][0] : 0), out = [], bad = [], bad2 = [];
+  const apart = !Object.keys(per.d.rows).length, given = per.A1 && Object.keys(per.A1.rows).length > 0, lim = (v) => -Math.max(5, Math.abs(v) * 0.001);
+  Object.keys(per.a.rows).forEach((b) => { const a1 = given ? S("A1", b) : S("d", b) - S("A5", b);
+    if (apart) { /* Accela Dhaka is A1 + A5 by definition */ } else if (given ? Math.abs(S("d", b) - a1 - S("A5", b)) > Math.max(5, Math.abs(S("d", b)) * 0.001) : a1 < lim(S("d", b))) bad.push(b);
+    if (S("a", b) - a1 - APD_REG_IN.reduce((t, z) => t + S(z, b), 0) < lim(S("a", b))) bad2.push(b); });
+  if (bad.length) out.push(given ? `A1 + A5 does not equal ACCELA DHAKA for ${bad.slice(0, 8).join(", ")}.` : `A5 is higher than ACCELA DHAKA for ${bad.slice(0, 8).join(", ")}: are both from the same date?`);
+  if (bad2.length) out.push(`A1–A5 add up to more than ACCELA for ${bad2.slice(0, 8).join(", ")}: are all rows from the same date?`);
+  return out;
+}
+// ---------- Upload (once): RSM product trend files, one per RSM with a sheet per month ----------
+function apdHistCheck(X, files) {
+  const errors = [], warnings = [], got = {}, num = (v) => (typeof v === "number" ? v : v == null || v === "" ? 0 : parseFloat(String(v).replace(/,/g, "")) || 0);   // got[month][RSM] = { BRAND: raw }
+  if (!APD_LATEST) return { errors: ["Upload the Accela Portfolio Dashboard file first: the regions are added to months already in the portal."], warnings };
+  const Y = APD_LATEST.slice(0, 4), seen = {};
+  for (const f of files) {
+    const rc = f.name.toUpperCase().match(/(?:^|[^A-Z0-9])A\s*-?\s*([1-5])(?![0-9])/);
+    if (!rc) { errors.push(`"${f.name}": the file name must say which RSM it is, e.g. "RSM-A2 Product trend.xls".`); continue; }
+    const z = "A" + rc[1]; if (seen[z]) { errors.push(`Two files for ${z}: "${seen[z]}" and "${f.name}".`); continue; } seen[z] = f.name;
+    const wb = X.read(f.buf, { type: "array" }); let n = 0;
+    for (const sn of wb.SheetNames) {
+      const mi = APD_MON.findIndex((w) => norm(sn).startsWith(w.slice(0, 3))); if (mi < 0) continue;
+      const yr = String(sn).match(/(?:20)?(\d\d)\s*$/), k = `${yr ? "20" + yr[1] : Y}-${String(mi + 1).padStart(2, "0")}`;
+      const g = X.utils.sheet_to_json(wb.Sheets[sn], { header: 1, defval: null, raw: true }), rows = {}; let total = null;
+      const hi = g.findIndex((r) => r && r.some((c) => norm(c) === "PRODUCTNAME")); if (hi < 0) { warnings.push(`${z} ${sn}: no "Product Name" heading, sheet skipped.`); continue; }
+      const H = g[hi].map(norm), iP = H.indexOf("PRODUCTNAME");
+      if (norm(H[iP + 2]) !== "%ACH" || H[iP + 5] !== "%ACH") { errors.push(`${z} ${sn}: expected Product Name · Val · %Ach · %Gr (month) · Val · %Ach · %Gr (year).`); continue; }
+      g.slice(hi + 1).forEach((r) => { const nm = r && r[iP] != null ? String(r[iP]).trim() : ""; if (!nm || /^PAGE/i.test(nm)) return;
+        const v = [1, 2, 3, 4, 5, 6].map((j) => Math.round(num(r[iP + j]) * 1e4) / 1e4); if (/TOTAL/i.test(nm)) total = v; else rows[nm.toUpperCase()] = v; });
+      const S = Object.values(rows).reduce((t, v) => t + v[0], 0);
+      if (total && Math.abs(S - total[0]) > 5) warnings.push(`${z} ${monthLabel(k)}: the brands add up to ${tk(S)} but the Grand Total says ${tk(total[0])}.`);
+      (got[k] = got[k] || {})[z] = rows; n++;
+    }
+    if (!n) errors.push(`"${f.name}": no month sheets found (JANUARY, FEBRUARY … or Jan'26, Feb'26 …).`);
+  }
+  const keys = Object.keys(got).sort(), use = [], skip = [];
+  keys.forEach((k) => { const cur = APD.months[k], part = APD_REG_IN.filter((z) => !got[k][z]);
+    if (!cur) skip.push(`${monthLabel(k)} (not in the portal yet)`); else if (!cur.final) skip.push(`${monthLabel(k)} (still a running month: its regions come with the daily file)`);
+    else if (part.length) skip.push(`${monthLabel(k)} (no ${part.join(", ")})`); else use.push(k); });
+  const miss = APD_REG_IN.filter((z) => !seen[z]); if (miss.length && !errors.length) errors.push(`Select the files for A2, A3, A4 and A5 together. Missing: ${miss.join(", ")}.`);
+  if (skip.length) warnings.push(`Not loaded: ${skip.join(", ")}.`);
+  if (!use.length && !errors.length) errors.push("No month could be loaded.");
+  if (errors.length) return { errors, warnings };
+  const base = (k, z) => Object.fromEntries(Object.entries(APD.months[k].b).filter(([, o]) => o[z]).map(([b, o]) => [b, o[z]]));
+  const list = use.map((k) => [k, { a: base(k, "a"), d: base(k, "d"), ...got[k] }]);
+  list.forEach(([k, x]) => { const wrap = Object.fromEntries(["a", "d", ...RSM_MAIN].map((z) => [z, { rows: x[z] || {} }])); apdRegIssues(wrap).forEach((t) => warnings.push(`${monthLabel(k)}: ${t}`));
+    const extra = [...new Set(Object.values(got[k]).flatMap((r) => Object.keys(r)))].filter((b) => !(b in APD.months[k].b)); if (extra.length) warnings.push(`${monthLabel(k)}: not in the portal's brand list, left out: ${extra.slice(0, 8).join(", ")}.`); });
+  return { errors, warnings,
+    html: `<div class="msg ok"><b>Ready: RSM figures for ${use.length} month${use.length === 1 ? "" : "s"} · ${Object.keys(seen).sort().join(", ")}</b>
+      <p class="muted">${seen.A1 ? "" : "DHAKA-K (A1) = Accela Dhaka − DHAKA-K2 (A5). "}Rest = Accela minus the five regions. National, Accela and Dhaka figures already in the portal are not changed.</p>${apdRegPreview(list)}</div>`,
+    apply: (next) => { use.forEach((k) => { const M = next.apd.months[k]; Object.entries(M.b).forEach(([br, o]) => RSM_MAIN.forEach((z) => { delete o[z]; if (got[k][z] && got[k][z][br]) o[z] = got[k][z][br]; })); M.src = { ...(M.src || {}), rsm: "RSM trend files" }; }); },
+    hist: { m: use[0], m2: use.length > 1 ? use[use.length - 1] : null, final: true, upTo: null, n: Object.keys(APD.months[use[0]].b).length },
+    flash: `RSM figures for ${monthLabel(use[0])}${use.length > 1 ? " – " + monthLabel(use[use.length - 1]) : ""} added to the Portfolio Dashboard.` };
+}
 
 // ---------- Upload: Brand wise National report(s) + ACC NAT / ACC DHAKA trend files, all at once ----------
 const APD_MON = ["JANUARY", "FEBRUARY", "MARCH", "APRIL", "MAY", "JUNE", "JULY", "AUGUST", "SEPTEMBER", "OCTOBER", "NOVEMBER", "DECEMBER"];
@@ -2499,10 +2666,13 @@ function apdCheck(X, files, ctx) {
   const selY = +ctx.month.slice(0, 4), selM = +ctx.month.slice(5, 7);
   const num = (v) => (typeof v === "number" ? v : v == null || v === "" ? 0 : parseFloat(String(v).replace(/,/g, "")) || 0);
   const put = (k, z, rows, names, file) => { got[k] = got[k] || {}; if (got[k][z]) warnings.push(`${monthLabel(k)} ${z === "n" ? "national" : z === "a" ? "ACC NAT" : "ACC DHAKA"} figures appear in more than one file; "${file}" was used.`); got[k][z] = { rows, names, file }; };
-  let upToNat = null;
+  let upToNat = null, dhk = "";
   // v4.8: only the daily ACCELA PORTFOLIO DASHBOARD file is accepted — one sheet, one row per area and brand:
+  // v5.5: below ACCELA DHAKA come the RSM rows, AREA = A2 … A5 ("RSM-A2", "RSM A2" also work; A1 is optional)
   // AREA (NATIONAL / ACCELA / ACCELA DHAKA) · PRODUCT NAME · MTD AMOUNT · MTD %ACH · MTD %GR · YTD AMOUNT · YTD %ACH · YTD %GR
-  const AREA_N = { n: "NATIONAL", a: "ACCELA", d: "ACCELA DHAKA" };
+  const AREA_N = { n: "NATIONAL", a: "ACCELA", d: "DHAKA-K" };
+  const areaOf = (v) => { const t = String(v == null ? "" : v).toUpperCase(), c = t.replace(/[^A-Z0-9]/g, ""), rg = t.match(/(?:^|[^A-Z0-9])A\s*-?\s*([1-5])(?![0-9])/);
+    return rg ? "A" + rg[1] : c === "NATIONAL" ? "n" : c.includes("DHAKAK2") ? "A5" : c.includes("FARIDPUR") ? "A2" : c.includes("MYMENS") ? "A3" : c.includes("JASHORE") || c.includes("JESSORE") ? "A4" : c.includes("DHAKAK") ? "A1" : c.includes("DHAKA") ? "d" : c.startsWith("ACC") ? "a" : null; };
   for (const f of files) {
     const wb = X.read(f.buf, { type: "array" });
     let found = false;
@@ -2514,19 +2684,34 @@ function apdCheck(X, files, ctx) {
       const H = g[hi].map(norm), iA = H.indexOf("AREA");
       const HD = ["PRODUCT NAME", "MTD AMOUNT", "MTD %ACH", "MTD %GR", "YTD AMOUNT", "YTD %ACH", "YTD %GR"], idx = HD.map((h) => H.indexOf(norm(h)));
       if (idx.some((i) => i < 0)) { errors.push(`"${f.name}": missing column(s) ${HD.filter((_, j) => idx[j] < 0).join(", ")}.`); break; }
-      const per = { n: { rows: {}, names: {} }, a: { rows: {}, names: {} }, d: { rows: {}, names: {} } }, other = new Set(), dups = [];
+      const per = Object.fromEntries(["n", "a", "d", ...RSM_MAIN].map((z) => [z, { rows: {}, names: {} }])), other = new Set(), dups = [];
       g.slice(hi + 1).forEach((r) => {
         if (!r || r[idx[0]] == null || String(r[idx[0]]).trim() === "") return;
-        const ar = norm(r[iA]), z = ar === "NATIONAL" ? "n" : ar.includes("DHAKA") ? "d" : ar.startsWith("ACC") ? "a" : null;
+        const z = areaOf(r[iA]);
         if (!z) { if (r[iA] != null && String(r[iA]).trim()) other.add(String(r[iA]).trim()); return; }
         const nm = String(r[idx[0]]).trim(); if (/^(GRAND|TOTAL|PAGE)/i.test(nm)) return;
         const b = nm.toUpperCase();
-        if (per[z].rows[b]) dups.push(`${AREA_N[z]} ${nm}`);
+        if (per[z].rows[b]) dups.push(`${AREA_N[z] || z} ${nm}`);
         per[z].rows[b] = idx.slice(1).map((i) => Math.round(num(r[i]) * 1e4) / 1e4); per[z].names[b] = nm;
       });
-      if (other.size) warnings.push(`"${f.name}": ignored rows with AREA ${[...other].slice(0, 6).join(", ")} (only NATIONAL, ACCELA and ACCELA DHAKA are used).`);
+      // One Dhaka row: is it DHAKA-K alone (A1), or the whole of Accela Dhaka with DHAKA-K2 inside? The yearly budget tells:
+      // A5's budget is about 45% of the whole and about 82% of A1 alone (or whatever the latest loaded month says).
+      const has = (z) => Object.keys(per[z].rows).length > 0; let apart = false;
+      if (has("A1") !== has("d")) {
+        const one = has("A1") ? "A1" : "d", yb = (z) => Object.values(per[z].rows).reduce((t, v) => t + (v[4] ? (v[3] * 100) / v[4] : 0), 0);
+        const rk = apdMonths().filter(apdHasReg).pop(), B = (z) => { const v = rk && apdSum(Object.keys(APD.months[rk].b).map((x) => apdVal(rk, x, z, "y"))); return v ? v[1] : 0; };
+        const rW = B("d") ? B("A5") / B("d") : 0.45, rA = B("A1") ? B("A5") / B("A1") : 0.82, r5 = has("A5") && yb(one) ? yb("A5") / yb(one) : 0;
+        apart = r5 > Math.sqrt(rW * rA);
+        if (apart !== (one === "A1")) { const to = apart ? "A1" : "d"; per[to] = per[one]; per[one] = { rows: {}, names: {} }; }
+        dhk = !r5 ? "" : apart ? "DHAKA-K in this file is A1 alone (DHAKA-K2 is separate)." : "DHAKA-K in this file still includes DHAKA-K2, so A1 is shown as DHAKA-K minus DHAKA-K2.";
+      }
+      if (other.size) warnings.push(`"${f.name}": ignored rows with AREA ${[...other].slice(0, 6).join(", ")} (only NATIONAL, ACCELA, DHAKA-K, DHAKA-K2, FARIDPUR-K, MYMENSINGH-K and JASHORE-K are used).`);
       if (dups.length) warnings.push(`"${f.name}": brand listed twice in one area, the last row was used: ${dups.slice(0, 6).join(", ")}.`);
-      ["n", "a", "d"].forEach((z) => { if (Object.keys(per[z].rows).length) put(ctx.month, z, per[z].rows, per[z].names, f.name); else errors.push(`"${f.name}": no ${AREA_N[z]} rows (AREA column).`); });
+      ["n", "a", "d"].forEach((z) => { if (Object.keys(per[z].rows).length || (z === "d" && apart)) put(ctx.month, z, per[z].rows, per[z].names, f.name); else errors.push(`"${f.name}": no ${AREA_N[z]} rows (AREA column).`); });
+      RSM_MAIN.forEach((z) => { if (Object.keys(per[z].rows).length) put(ctx.month, z, per[z].rows, per[z].names, f.name); });
+      const noR = APD_REG_IN.filter((z) => !Object.keys(per[z].rows).length);
+      if (noR.length) warnings.push(noR.length === 4 ? `"${f.name}" has no DHAKA-K2, FARIDPUR-K, MYMENSINGH-K or JASHORE-K rows, so ${monthLabel(ctx.month)} will show no regions.` : `"${f.name}": no rows for ${noR.map(apdRN).join(", ")}, so ${monthLabel(ctx.month)} will show no regions. All the regions are needed.`);
+      else apdRegIssues(per).forEach((t) => warnings.push(`"${f.name}": ${t}`));
       break;
     }
     if (!found) errors.push(/brand\s*wise|trend/i.test(f.name) || wb.SheetNames.some((n) => ["NATIONAL", "ACCELANAT", "ACCELADHAKA"].includes(norm(n)))
@@ -2551,20 +2736,21 @@ function apdCheck(X, files, ctx) {
   const upTo = keys.some(run) ? (ctx.date ? fmtDate(ctx.date) : upToNat) : null;
   // preview: All Product totals straight from the uploaded rows (sales, and Ach recomputed the dashboard's way)
   const prevRows = keys.map((k) => { const g = got[k];
-    const cell = (z) => { if (!g[z]) return "–"; const brands = z === "n" ? [...accBrands].filter((b) => b in g.n.rows) : Object.keys(g[z].rows); const S = brands.reduce((s, b) => s + g[z].rows[b][0], 0);
+    const cell = (z) => { if (!g[z]) return "–"; if (z === "d" && !Object.keys(g.d.rows).length) { const o = apdRegSB([[k, Object.fromEntries(["a", "d", ...RSM_MAIN].filter((q) => g[q]).map((q) => [q, g[q].rows]))]])[0], S = o.A1[0] + o.A5[0], B = o.A1[1] + o.A5[1]; return `${tk(S)}${B > 0 ? ` <small class="muted">(${pct((S / B) * 100)})</small>` : ""}`; } const brands = z === "n" ? [...accBrands].filter((b) => b in g.n.rows) : Object.keys(g[z].rows); const S = brands.reduce((s, b) => s + g[z].rows[b][0], 0);
       const B = brands.reduce((s, b) => s + (g[z].rows[b][1] ? (g[z].rows[b][0] * 100) / g[z].rows[b][1] : 0), 0); return `${tk(S)}${B > 0 ? ` <small class="muted">(${pct((S / B) * 100)})</small>` : ""}`; };
     return `<tr><td>${monthLabel(k)}${run(k) ? " (running)" : ""}</td><td class="num">${cell("n")}</td><td class="num">${cell("a")}</td><td class="num">${cell("d")}</td></tr>`; }).join("");
   return { errors, warnings,
     html: `<div class="msg ok"><b>Ready: ${keys.length} month${keys.length === 1 ? "" : "s"} · ${files.length} file${files.length === 1 ? "" : "s"} · ${keys.some(run) ? "running · " + (upTo || "") : "month end"}</b>
-      <p class="muted">All Product sales of the Accela brands, as read from the file. Compare with your report before publishing.</p>
-      <div class="tablebox"><table><thead><tr><th>Month</th><th class="num">National (Tk)</th><th class="num">Accela (Tk)</th><th class="num">Accela Dhaka (Tk)</th></tr></thead><tbody>${prevRows}</tbody></table></div></div>`,
+      <p class="muted">All Product sales of the Accela brands, as read from the file. Compare with your report before publishing.${dhk ? " <b>" + dhk + "</b>" : ""}</p>
+      <div class="tablebox"><table><thead><tr><th>Month</th><th class="num">National (Tk)</th><th class="num">Accela (Tk)</th><th class="num">Accela Dhaka (Tk)</th></tr></thead><tbody>${prevRows}</tbody></table></div>
+      ${keys.filter((k) => APD_REG_IN.every((z) => got[k][z])).map((k) => apdRegPreview([[k, Object.fromEntries(["a", "d", ...RSM_MAIN].filter((z) => got[k][z]).map((z) => [z, got[k][z].rows]))]])).join("")}</div>`,
     apply: (next) => {
       const A = next.apd = next.apd || { months: {}, names: {}, lists: {} }; A.names = A.names || {}; A.months = A.months || {};
       keys.forEach((k) => {
         const g = got[k], cur = A.months[k] || { b: {}, src: {} };
         const brands = new Set([...Object.keys(cur.b), ...accBrands]);
         const b = {};
-        brands.forEach((br) => { const o = { ...(cur.b[br] || {}) }; ["n", "a", "d"].forEach((z) => { if (g[z]) o[z] = g[z].rows[br] || null; }); b[br] = o; });
+        brands.forEach((br) => { const o = { ...(cur.b[br] || {}) }; RSM_MAIN.forEach((z) => { delete o[z]; if (g[z] && g[z].rows[br]) o[z] = g[z].rows[br]; });   /* regions always come from this same file */ ["n", "a", "d"].forEach((z) => { if (g[z]) o[z] = g[z].rows[br] || null; }); b[br] = o; });
         // keep only Accela brands (national report has every Renata brand)
         Object.keys(b).forEach((br) => { if (!accBrands.has(br)) delete b[br]; });
         const src = { ...(cur.src || {}) }; ["n", "a", "d"].forEach((z) => { if (g[z]) src[z] = g[z].file; });
@@ -3455,7 +3641,7 @@ const REPORTS = {
   pbt: { build: () => (state.dsm ? buildPbTeam(state.pbMonth, state.brand) : state.rsm ? buildPbRegion(state.pbMonth, state.brand) : buildPbLeaderboard(state.pbMonth, state.brand)),
          heading: () => (state.dsm ? `DSM Team Brand Performance · ${state.brand || ""}` : state.rsm ? `RSM Region · ${rsmTitle(state.rsm)} · ${state.brand || ""}` : `Power Brand Leaderboard · ${state.brand || ""}`) },
   // Accela Portfolio Dashboard: placeholder until its data and layout are ready (v2.2, built on live 1791790889-46a6)
-  apd: { build: () => buildAPD(), heading: () => "Accela Portfolio Dashboard" },
+  apd: { build: () => buildAPD(), heading: () => (state.rsm && APD_LATEST && !$("#rsm-f").hidden ? `Portfolio · ${apdRTitle(state.rsm)}` : "Accela Portfolio Dashboard") },
   pov: { build: () => buildPOV(), heading: () => "Prescriber Overview" },
   ptl: { build: () => buildPTL(), heading: () => "Target List" },
   pdp: { build: () => buildPDP(), heading: () => (state.prDoc != null && PR && PR.dict.doc[state.prDoc] ? PR.dict.doc[state.prDoc][1] : "Doctor Profile") },
@@ -3512,11 +3698,11 @@ function renderReport() { navTrack(); if (state.view === "pf" && !state.sec) { r
   $('label[for="dsm"]').textContent = isTR ? "Area" : "DSM";
   $('label[for="ing"]').textContent = isTR || isPR ? "Molecule" : "Molecule (ING)";
   $("#report").classList.toggle("is-pb", isPB);
-  const showRsm = !isAPD && rsmGroups().length > 0;
+  const showRsm = isAPD ? !!APD_LATEST && apdHasReg(state.apdMonth === "Y" || !APD.months[state.apdMonth] ? APD_LATEST : state.apdMonth) : rsmGroups().length > 0;
   $("#rsm-f").hidden = !showRsm;
   if (state.rsm && !rsmGroups().includes(state.rsm)) state.rsm = "";
   if (showRsm) {
-    rsel.innerHTML = `<option value="">All RSMs (Accela)</option>` + rsmGroups().map((r) => `<option value="${r}">${esc(rsmTitle(r))}</option>`).join("");
+    rsel.innerHTML = `<option value="">All RSMs (Accela)</option>` + (isAPD ? apdOrd() : rsmGroups()).map((r) => `<option value="${r}">${esc(isAPD ? apdRTitle(r) : rsmTitle(r))}</option>`).join("");
     rsel.value = state.rsm;
   }
   let mk, has, running, upto;
@@ -3730,10 +3916,14 @@ const UPLOADERS = [
     status: () => { if (!LINEUP) return "Not set: teams come from each daily file";
       const v = Object.values(LINEUP.psos); return `${new Set(v.map((x) => x[0])).size} RSMs · ${new Set(v.map((x) => x[1])).size} DSMs · ${v.length} PSOs · applied from ${monthLabel(LINEUP.from)}`; },
     check: (X, buf) => lineupCheck(X, buf) },
-  { id: "apd", hub: "sales", title: "Accela Portfolio Dashboard", needs: "The daily ACCELA PORTFOLIO DASHBOARD file (one sheet: AREA · PRODUCT NAME · MTD AMOUNT · MTD %ACH · MTD %GR · YTD AMOUNT · YTD %ACH · YTD %GR)",
+  { id: "apd", hub: "sales", title: "Accela Portfolio Dashboard", needs: "The daily ACCELA PORTFOLIO DASHBOARD file (one sheet: AREA · PRODUCT NAME · MTD AMOUNT · MTD %ACH · MTD %GR · YTD AMOUNT · YTD %ACH · YTD %GR; areas NATIONAL, ACCELA, DHAKA-K, DHAKA-K2, FARIDPUR-K, MYMENSINGH-K, JASHORE-K)",
     latest: () => { const y = yesterdayIso().slice(0, 7), l = APD_LATEST || LATEST; return y > l ? y : l; },   // daily file: default to the current month
     status: () => (APD_LATEST ? `${monthLabel(apdMonths()[0])} – ${monthLabel(APD_LATEST)} · ${apdUpTo(APD_LATEST)} · ${Object.keys(APD.months[APD_LATEST].b).length} brands` : "No data yet"),
     check: (X, f, ctx) => apdCheck(X, Array.isArray(f) ? f : [{ name: ADMIN.file ? ADMIN.file.name : "file", buf: f }], ctx) },   // v4.8.1: one file per upload
+  { id: "apdr", hub: "sales", title: "Portfolio · RSM history", needs: "Past months, once: the RSM product trend files of A2, A3, A4 and A5, all selected together (one sheet per month; the file name says which RSM)", noMonth: true, multi: true,
+    latest: () => APD_LATEST || LATEST,
+    status: () => { const h = apdMonths().filter(apdHasReg); return h.length ? `RSM figures for ${h.length} month${h.length === 1 ? "" : "s"}: ${h.map((k) => monthLabel(k).slice(0, 3)).join(", ")}` : "No RSM figures yet"; },
+    check: (X, files) => apdHistCheck(X, files) },
   { id: "ffs", hub: "sales", title: "Field Force Sales Status", needs: "The daily FIELD FORCE SALES STATUS file (one sheet: BRAND · RSM · DSM · PSO · NAME · MTD AMT · BGT 2026 …)",
     latest: () => { const y = yesterdayIso().slice(0, 7); return y > LATEST ? y : LATEST; },   // daily file: default to the current month
     status: () => { const m = dataFor(LATEST); return m ? `${monthLabel(LATEST)} · ${upToText(LATEST)} · ${m.psos.length} PSOs` : "No data yet"; },
