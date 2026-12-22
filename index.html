@@ -701,7 +701,7 @@ body.on-home .logo .wm-o{animation:wm-glow 1.5s ease-in-out infinite}
 
   <section class="center" id="upload-center" hidden=""></section>
 
-  <footer>ACCELA ONE · v5.3<span class="ft-sep"> · </span><span class="ft-by">Developed &amp; maintained by <b class="ft-name">Mashfiq</b>, Product Executive, MKT, Renata PLC</span></footer>
+  <footer>ACCELA ONE · v5.4<span class="ft-sep"> · </span><span class="ft-by">Developed &amp; maintained by <b class="ft-name">Mashfiq</b>, Product Executive, MKT, Renata PLC</span></footer>
 
   <div class="modal" id="admin" hidden="">
     <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="admin-title">
@@ -1109,6 +1109,9 @@ const rsmRest = () => (LINEUP ? Object.keys(LINEUP.rsms).filter((r) => !RSM_MAIN
 const rsmGroups = () => (LINEUP ? RSM_MAIN.filter((r) => LINEUP.rsms[r]).concat(rsmRest().length ? ["REST"] : []) : []);
 const rsmTitle = (sel) => (sel === "REST" ? `Rest · ${rsmRest().length} other RSMs` : `${sel} · ${rsmName(sel)}`);
 const inRsm = (p, sel) => !sel || rsmIs(rsmOf(p.p, p.d), sel);
+const dsmInRsm = (d, sel) => !sel || rsmIs(DSM_RSM[d] || "", sel);
+const rsmShort = (r) => (r === "REST" ? "Rest" : r);
+const rsmWho = (r) => (r === "REST" ? `${rsmRest().length} other RSMs` : rsmName(r));
 
 // ================= CATEGORIES (the calculation rules) =================
 const CATS = [
@@ -1272,7 +1275,10 @@ table.pbt.dsiw,table.pbd.dsiw,table.apdt.dsiw{table-layout:auto;min-width:900px}
 .pf-dsi b{color:#A6E36B;font-weight:700}
 .report table.rsmt{table-layout:auto!important;min-width:880px!important}.report table.rsmt th{width:auto!important}
 tr.rsm-row{cursor:pointer}tr.rsm-row:hover td{background:var(--accent-soft)}tr.rsm-row:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
-table.rsmt td.name{min-width:170px}.report table.rsmt.dsiw .dsmc small{display:block!important}
+table.rsmt td.name{min-width:170px}
+.rk.top{display:inline-grid;place-items:center;place-content:center;gap:0;border-bottom:0;padding:0 6px}
+table.rsmq{min-width:860px;table-layout:auto}table.rsmq td{white-space:nowrap}table.rsmq tfoot td{background:var(--head);font-weight:600}table.rsmq th{white-space:normal;vertical-align:bottom}
+#ctl-slot .controls:has(#pso-f:not([hidden])) select,#ctl-slot .controls:has(#rsm-f:not([hidden])):has(#ing-f:not([hidden])) select{width:180px}.report table.rsmt.dsiw .dsmc small{display:block!important}
 .kpi .k small.kpi-tag{font-size:10.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;background:var(--accent-soft);color:var(--accent-ink);border-radius:5px;padding:1px 6px;margin-left:4px;vertical-align:1px}
 @media (max-width:760px){.dsi-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}.dsi-t b{font-size:20px}}`;
   document.head.appendChild(st);
@@ -1294,12 +1300,14 @@ const dsel = $("#dsm"), msel = $("#month"), controls = $("#controls");
 // RSM picker (Sales hub only), added in front of the DSM picker
 dsel.closest(".field").insertAdjacentHTML("beforebegin", `<div class="field" id="rsm-f" hidden><label class="lbl" for="rsm">RSM</label><select id="rsm"></select></div>`);
 const rsel = $("#rsm");
-rsel.addEventListener("change", () => { state.rsm = rsel.value; state.dsm = ""; renderReport(); });
+// changing the region clears the DSM / PSO choice of every hub
+function setRsm(r) { state.rsm = r; state.dsm = ""; state.prDsm = ""; state.prPso = ""; state.prMore = 0; state.trArea = ""; state.qSel = null; state.presAll = false; }
+rsel.addEventListener("change", () => { setRsm(rsel.value); renderReport(); });
 document.addEventListener("click", (e) => {
-  const g = e.target.closest("[data-rsmgo]"); if (g) { state.rsm = g.dataset.rsmgo; state.dsm = ""; renderReport(); window.scrollTo({ top: 0, behavior: "smooth" }); return; }
+  const g = e.target.closest("[data-rsmgo]"); if (g) { setRsm(g.dataset.rsmgo); renderReport(); window.scrollTo({ top: 0, behavior: "smooth" }); return; }
   const d = e.target.closest("[data-dsmgo]"); if (d) { state.dsm = d.dataset.dsmgo; renderReport(); window.scrollTo({ top: 0, behavior: "smooth" }); }
 });
-const dsmOptions = (codes) => `<option value="">All DSMs (Accela)</option>` + [...new Set(codes)].sort().map((c) => `<option value="${c}">${c} · ${esc(DATA.dsms[c] || "")}</option>`).join("");
+const dsmOptions = (codes) => `<option value="">${state.rsm ? "Whole region" : "All DSMs (Accela)"}</option>` + [...new Set(codes)].filter((c) => dsmInRsm(c, state.rsm)).sort().map((c) => `<option value="${c}">${c} · ${esc(DATA.dsms[c] || "")}</option>`).join("");
 const SALES_DSM_OPTS = dsmOptions([...Object.keys(DATA.dsms), ...(dataFor(LATEST) || { psos: [] }).psos.map((p) => p.d)]);
 dsel.innerHTML = SALES_DSM_OPTS;
 dsel.addEventListener("change", () => { if (state.sec === "pres") { state.prDsm = dsel.value; state.prPso = ""; state.prMore = 0; } else if (state.sub === "trend") state.trArea = dsel.value; else state.dsm = dsel.value; renderReport(); });
@@ -1694,9 +1702,11 @@ function qLabels(crit) {
   const rx = cats.map((c) => { const i = rxs.findIndex((x) => x[2] === c); if (i < 0) return c; const lo = rxs[i][0], hi = i > 0 ? rxs[i - 1][0] : null; return `${c} (${hi == null ? "≥" + lo + "%" : lo === 0 ? "<" + hi + "%" : lo + "–<" + hi + "%"})`; });
   return { sales, t12, rx, dr: [`Met (≥ ${Math.round(crit.dr[0] * 100)}%)`, `Not met (< ${Math.round(crit.dr[0] * 100)}%)`], chem: [`Met (≥ ${Math.round(crit.chem[0] * 100)}%)`, `Not met (< ${Math.round(crit.chem[0] * 100)}%)`] };
 }
+// v5.4: rows of the chosen DSM and, when an RSM region is picked, of that region
+const qIn = (x, dsm) => (!dsm || x.d === dsm) && (!state.rsm || rsmIs(rsmOf(x.p, x.d), state.rsm));
 // Counts per category for one month (optionally one DSM)
 function qCounts(k, dsm) {
-  const rows = (qScored(k) || []).filter((x) => !dsm || x.d === dsm);
+  const rows = (qScored(k) || []).filter((x) => qIn(x, dsm));
   const crit = critFor(k), nb = crit.ach.length;
   const sales = Array.from({ length: nb }, (_, i) => rows.filter((x) => x.band === nb - 1 - i).length);
   const by = (f, c) => rows.filter((x) => x[f] === c).length;
@@ -1704,7 +1714,7 @@ function qCounts(k, dsm) {
     dr: [rows.filter((x) => x.drMet).length, rows.filter((x) => !x.drMet).length], chem: [rows.filter((x) => x.chMet).length, rows.filter((x) => !x.chMet).length] };
 }
 function qKpis(k, dsm) {
-  const rows = (qScored(k) || []).filter((x) => !dsm || x.d === dsm);
+  const rows = (qScored(k) || []).filter((x) => qIn(x, dsm));
   if (!rows.length) return null;
   const S = rows.reduce((a, x) => a + x.sales, 0), B = rows.reduce((a, x) => a + x.budget, 0);
   const top = rows.reduce((a, x) => (!a || x.rank < a.rank ? x : a), null);
@@ -1715,7 +1725,7 @@ function qKpis(k, dsm) {
 function qMovers(k, dsm) {
   const pk = qPrevKey(k); if (!pk) return null;
   const prev = new Map(qScored(pk).map((x) => [x.p, x]));
-  const list = qScored(k).filter((x) => prev.has(x.p) && (!dsm || x.d === dsm)).map((x) => { const pv = prev.get(x.p); const ch = r2(x.total - pv.total); return { x, pv, ch, key: ch + x.idx / 1e6 }; });
+  const list = qScored(k).filter((x) => prev.has(x.p) && qIn(x, dsm)).map((x) => { const pv = prev.get(x.p); const ch = r2(x.total - pv.total); return { x, pv, ch, key: ch + x.idx / 1e6 }; });
   return { pk, improved: list.filter((m) => m.ch > 0).length, dropped: list.filter((m) => m.ch < 0).length, same: list.filter((m) => m.ch === 0).length, compared: list.length,
     up: list.filter((m) => m.key > 0.005).sort((a, b) => b.key - a.key).slice(0, 10), down: list.filter((m) => m.key < -0.005).sort((a, b) => a.key - b.key).slice(0, 10) };
 }
@@ -1793,12 +1803,26 @@ document.addEventListener("mousemove", (e) => {
 state.qMonth = null; state.qView = "sales"; state.qSel = null; state.qSearch = "";
 const qMonthOrDefault = () => (state.qMonth && QIC.months[state.qMonth] ? state.qMonth : Q_LATEST);
 
+// RSM scoreboard (v5.4): A1–A5 and Rest side by side
+function qRsmTable(k) {
+  if (!rsmGroups().length) return "";
+  const all = qScored(k) || [], pk = qPrevKey(k), prev = pk ? new Map(qScored(pk).map((x) => [x.p, x])) : null;
+  const line = (rows) => { const n = rows.length, S = rows.reduce((a, x) => a + x.sales, 0), B = rows.reduce((a, x) => a + x.budget, 0), both = prev ? rows.filter((x) => prev.has(x.p)) : [];
+    const cnt = (f) => { const c = rows.filter(f).length; return `<td class="num">${c}<small class="muted"> · ${n ? Math.round((c / n) * 100) : 0}%</small></td>`; };
+    return `<td class="num">${n}</td><td class="num"><b>${n ? (rows.reduce((a, x) => a + x.total, 0) / n).toFixed(1) : "–"}</b></td><td class="num">${B ? fAch((S / B) * 100) : "–"}</td>${cnt((x) => x.ach >= 100)}${cnt((x) => x.cT12 === "A")}${cnt((x) => x.cRx === "A")}${cnt((x) => x.drMet)}${cnt((x) => x.chMet)}
+      <td class="num">${prev ? `<span class="up">▲ ${both.filter((x) => x.total > prev.get(x.p).total).length}</span> <span class="down">▼ ${both.filter((x) => x.total < prev.get(x.p).total).length}</span>` : "–"}</td>`; };
+  return `<div class="qcard"><div class="board-h"><h3>RSM scoreboard</h3><span>${monthLabel(k)} · number of PSOs and % of the region · tap a region to open it</span></div>
+    <div class="qwrap"><div class="tablebox"><table class="qmini rsmq"><thead><tr><th>Region</th><th>RSM</th><th class="num">PSOs</th><th class="num">Avg score</th><th class="num">Sales ach</th><th class="num">100%+ sales</th><th class="num">Top-12 A</th><th class="num">Rx A</th><th class="num">Dr met</th><th class="num">Chemist met</th><th class="num">Up / down</th></tr></thead>
+    <tbody>${rsmGroups().map((r) => `<tr class="rsm-row" data-rsmgo="${r}" tabindex="0"><td class="code"><b>${rsmShort(r)}</b></td><td>${esc(rsmWho(r))}</td>${line(all.filter((x) => rsmIs(rsmOf(x.p, x.d), r)))}</tr>`).join("")}</tbody>
+    <tfoot><tr><td></td><td>Accela total</td>${line(all)}</tr></tfoot></table></div></div></div>`;
+}
+
 // ---------- Dashboard + Summary page ----------
 function buildQQ() {
   if (!Q_LATEST) return `<div class="nodata"><b>No Quality Quest data yet</b>Upload the QIC monthly file in the Upload Center.</div>`;
   const k = qMonthOrDefault(), dsm = state.dsm, crit = critFor(k), lab = qLabels(critFor(Q_LATEST));
   const K = qKpis(k, dsm);
-  if (!K) return `<div class="nodata"><b>No PSOs for ${esc(dsm)} in ${monthLabel(k)}</b>Choose another DSM or month.</div>`;
+  if (!K) return `<div class="nodata"><b>No PSOs for ${esc(dsm || rsmShort(state.rsm))} in ${monthLabel(k)}</b>Choose another DSM or month.</div>`;
   const pk = qPrevKey(k), P = pk ? qKpis(pk, dsm) : null, M = qMovers(k, dsm);
   const delta = (cur, prev, unit = "", dec = 2) => (prev == null ? `<span class="muted">no previous month</span>` : (() => { const d = Math.round((cur - prev) * Math.pow(10, dec)) / Math.pow(10, dec); return `<span class="${d >= 0 ? "up" : "down"}">${d >= 0 ? "▲" : "▼"} ${Math.abs(d)}${unit}</span> <span class="muted">vs ${monthLabel(pk)}</span>`; })());
   const months = []; for (let m = Q_FIRST; m <= (Q_LATEST > "2026-12" ? Q_LATEST : "2026-12"); m = addMonthsQ(m, 1)) months.push(m);
@@ -1816,7 +1840,7 @@ function buildQQ() {
   const colors = v === "dr" || v === "chem" ? [QSEQ[0], QSEQ[4]] : v === "sales" ? (views[v][1].length === 4 ? [QSEQ[0], QSEQ[1], QSEQ[2], QSEQ[4]] : QSEQ.slice(0, views[v][1].length)) : QSEQ;
   let selList = "";
   if (state.qSel && QIC.months[state.qSel.m]) {
-    const { m, j } = state.qSel, rows = qScored(m).filter((x) => !dsm || x.d === dsm), nb = critFor(m).ach.length;
+    const { m, j } = state.qSel, rows = qScored(m).filter((x) => qIn(x, dsm)), nb = critFor(m).ach.length;
     const test = { sales: (x) => x.band === nb - 1 - j, t12: (x) => x.cT12 === "ABCDE"[j], rx: (x) => x.cRx === "ABCDE"[j], dr: (x) => (j === 0 ? x.drMet : !x.drMet), chem: (x) => (j === 0 ? x.chMet : !x.chMet) }[v];
     const list = rows.filter(test).sort((a, b) => a.rank - b.rank);
     selList = `<div class="qsel"><div class="board-h"><h3>${esc(views[v][0])} · ${esc(views[v][1][j] || "")} · ${monthLabel(m)}</h3><span>${list.length} PSO${list.length === 1 ? "" : "s"} · <button class="linkbtn" data-qclear>Close list</button></span></div>
@@ -1827,7 +1851,7 @@ function buildQQ() {
   const bins = [[0, 50], [50, 100], [100, 150], [150, 201]].map(([a, b]) => ({ label: `${a}–${b > 200 ? 200 : "<" + b}`, n: K.rows.filter((x) => x.total >= a && x.total < b).length }));
   const binMax = Math.max(1, ...bins.map((b) => b.n));
   // DSM scoreboard (all DSMs, selected month)
-  const all = qScored(k), dsms = [...new Set(all.map((x) => x.d))];
+  const all = qScored(k).filter((x) => qIn(x)), dsms = [...new Set(all.map((x) => x.d))];
   const board = dsms.map((d) => { const r = all.filter((x) => x.d === d); const a = r.reduce((s, x) => s + x.total, 0) / r.length; return { key: d, label: d, sub: dsmName(d), v: a, max: 200, text: a.toFixed(1), tip: `${d} ${dsmName(d)}: average score ${a.toFixed(2)} across ${r.length} PSOs · click to filter` }; }).sort((a, b) => b.v - a.v);
   const half = Math.ceil(board.length / 2);
 
@@ -1859,10 +1883,11 @@ function buildQQ() {
     <tr class="tot"><th>Total PSOs evaluated</th>${C.map((c, j) => `<td class="num ${months[j] === k ? "cur" : ""}">${c ? c.n : ""}</td>`).join("")}</tr></tbody></table></div>`;
 
   return `<div class="qq">
+    ${!dsm && !state.rsm ? qRsmTable(k) : ""}
     <div class="qq-grid">
       <div class="qq-left">
         <div class="summary q7 q5">
-          <div class="kpi"><div class="k">PSOs evaluated</div><div class="v">${K.n}</div><div class="kd">${dsm ? esc(dsm) + " team" : "All DSMs"}</div></div>
+          <div class="kpi"><div class="k">PSOs evaluated</div><div class="v">${K.n}</div><div class="kd">${dsm ? esc(dsm) + " team" : state.rsm ? esc(rsmShort(state.rsm)) + " region" : "All DSMs"}</div></div>
           <div class="kpi"><div class="k">PSOs ≥100% sales</div><div class="v">${K.hit}</div><div class="kd">${delta(K.hit, P && P.hit, "", 0)}</div></div>
           <div class="kpi"><div class="k">PSOs improved</div><div class="v">${M ? `<span class="up">${M.improved}</span>` : "–"}</div><div class="kd">${M ? `score up vs ${monthLabel(M.pk)}` : "needs 2 months"}</div></div>
           <div class="kpi"><div class="k">PSOs dropped</div><div class="v">${M ? `<span class="down">${M.dropped}</span>` : "–"}</div><div class="kd">${M ? `score down vs ${monthLabel(M.pk)}` : "needs 2 months"}</div></div>
@@ -1891,7 +1916,7 @@ function buildQQ() {
 
       <div class="qq-right">
         <button class="qreport" data-sub="qqr" data-parent="qic"><span><b>MONTHLY QIC+QIS REPORT</b><small>Full ranking of all PSOs · choose any month</small></span><span aria-hidden="true">→</span></button>
-        <div class="qcard"><div class="board-h"><h3>Summary · category-wise month by month</h3><span>${dsm ? esc(dsm) + " team" : "all PSOs"}</span></div>
+        <div class="qcard"><div class="board-h"><h3>Summary · category-wise month by month</h3><span>${dsm ? esc(dsm) + " team" : state.rsm ? esc(rsmShort(state.rsm)) + " region" : "all PSOs"}</span></div>
           ${summary}
           <p class="muted">Each cell counts the PSOs in that category that month. The highlighted column is the month you selected.</p></div>
         <div class="qcard"><div class="board-h"><h3>QIC code guide</h3></div>
@@ -1918,11 +1943,11 @@ function buildQQR() {
   if (!Q_LATEST) return `<div class="nodata"><b>No Quality Quest data yet</b>Upload the QIC monthly file in the Upload Center.</div>`;
   const k = qMonthOrDefault(), crit = critFor(k);
   const q = state.qSearch.trim().toLowerCase();
-  const rows = qScored(k).filter((x) => (!state.dsm || x.d === state.dsm) && (!q || [x.n, x.p, x.d, x.base, x.code].some((s) => String(s).toLowerCase().includes(q)))).sort((a, b) => a.rank - b.rank);
+  const rows = qScored(k).filter((x) => qIn(x, state.dsm) && (!q || [x.n, x.p, x.d, x.base, x.code].some((s) => String(s).toLowerCase().includes(q)))).sort((a, b) => a.rank - b.rank);
   return `<div class="qq">
     <div class="qbar">
       <label class="qsearch"><span class="lbl">Search</span><input id="q-search" type="search" placeholder="PSO name, code, base or QIC code" value="${esc(state.qSearch)}"></label>
-      <div class="muted">PSOs evaluated: <b>${qScored(k).length}</b>${state.dsm || q ? ` · showing ${rows.length}` : ""} · criteria in effect from ${monthLabel(crit.from)} · click a row for the PSO's month-by-month history</div>
+      <div class="muted">PSOs evaluated: <b>${qScored(k).length}</b>${state.dsm || state.rsm || q ? ` · showing ${rows.length}` : ""} · criteria in effect from ${monthLabel(crit.from)} · click a row for the PSO's month-by-month history</div>
     </div>
     <div class="qwrap"><div class="tablebox qfull"><table class="qrep">
       <thead><tr class="grp"><th colspan="5"></th><th colspan="5">Performance data</th><th colspan="5">Scores</th><th colspan="2">Result</th></tr>
@@ -1998,6 +2023,8 @@ function rxFilter(f) {
     if (f.type1 && r[0] !== 1) return;
     if (f.ing && r[4] !== ingI) return;
     if (f.dsm && rxDsmOf(r) !== f.dsm) return;
+    const rg = f.rsm === undefined ? state.rsm : f.rsm;   // chosen RSM region, unless the caller names one
+    if (rg && !rsmIs(rsmOf(RXD.pso[r[5]][0], rxDsmOf(r)), rg)) return;
     if (top && !top.has(RXD.ing[r[4]].toUpperCase())) return;
     out.push(i);
   });
@@ -2061,6 +2088,20 @@ const RX_REPORTS = [
 const shareBar = (v) => `<div class="rxbar" title="${pctS(v)}"><i style="width:${isFinite(v) ? Math.min(100, v * 100) : 0}%"></i></div>`;
 const rankPill = (k) => `<span class="rk ${k === 1 ? "top" : ""}">${k}</span>`;
 
+// RSM comparison (v5.4): type-1 Rx, RNT share and rank per region
+function rxRsmTable(ing) {
+  if (!rsmGroups().length) return "";
+  const line = (idx) => { const n = idx.length, c = new Map(); idx.forEach((i) => { const k = RX.rows[i][6]; c.set(k, (c.get(k) || 0) + 1); });
+    const rnt = c.get(RX_RNT) || 0, lead = [...c.entries()].filter(([k]) => k !== RX_RNT).sort((a, b) => b[1] - a[1])[0];
+    const terr = new Map(); idx.forEach((i) => { const r = RX.rows[i], d = rxDsmOf(r); let g = terr.get(d); if (!g) terr.set(d, g = new Map()); g.set(r[6], (g.get(r[6]) || 0) + 1); });
+    const no1 = [...terr.values()].filter((g) => (g.get(RX_RNT) || 0) > 0 && ![...g.values()].some((v) => v > g.get(RX_RNT))).length;
+    return `<td class="num">${terr.size}</td><td class="num">${nfmt(rnt)}</td><td class="num">${nfmt(n)}</td><td class="num"><b>${pctS(n ? rnt / n : NaN)}</b></td><td class="rxbc">${shareBar(n ? rnt / n : NaN)}</td><td class="num">${n ? rankPill(1 + [...c.values()].filter((v) => v > rnt).length) : "–"}</td><td>${lead ? `${esc(RXD.comp[lead[0]])} <small class="muted">${pctS(lead[1] / n)}</small>` : "–"}</td><td class="num">${no1} of ${terr.size}</td>`; };
+  return `<div class="qcard"><div class="board-h"><h3>RNT share by RSM region</h3><span>${esc(ing || "All molecules")} · PRS type 1 · tap a region to open it</span></div>
+    <div class="qwrap"><div class="tablebox"><table class="qmini rsmq"><thead><tr><th>Region</th><th>RSM</th><th class="num">DSM teams</th><th class="num">RNT Rx</th><th class="num">Total Rx</th><th class="num">RNT share</th><th></th><th class="num">RNT rank</th><th>Top competitor</th><th class="num">Teams RNT is #1</th></tr></thead>
+    <tbody>${rsmGroups().map((r) => `<tr class="rsm-row" data-rsmgo="${r}" tabindex="0"><td class="code"><b>${rsmShort(r)}</b></td><td>${esc(rsmWho(r))}</td>${line(rxFilter({ type1: true, ing, rsm: r }))}</tr>`).join("")}</tbody>
+    <tfoot><tr><td></td><td>Accela total</td>${line(rxFilter({ type1: true, ing, rsm: "" }))}</tr></tfoot></table></div></div></div>`;
+}
+
 // ---------- 4P Mirror dashboard ----------
 function buildP4() {
   if (!RX) return rxNoData();
@@ -2085,8 +2126,9 @@ function buildP4() {
   const comps = comp.list.slice(0, 10).map((c) => ({ key: c.comp, label: c.comp === "RNT" ? "RNT (Renata)" : c.comp, sub: `rank #${c.rank}`, v: c.n, max: comp.list[0] ? comp.list[0].n : 1, text: `${nfmt(c.n)} · ${pctS(c.shr)}`, tip: `${c.comp}: ${nfmt(c.n)} Rx (${pctS(c.shr)}) · rank #${c.rank}`, rnt: c.comp === "RNT" }));
   if (rntC && rntC.rank > 10) comps.push({ key: "RNT", label: "RNT (Renata)", sub: `rank #${rntC.rank}`, v: rntC.n, max: comp.list[0].n, text: `${nfmt(rntC.n)} · ${pctS(rntC.shr)}`, tip: `RNT: ${nfmt(rntC.n)} Rx · rank #${rntC.rank}`, rnt: true });
   const seg = rxSegment(ing, dsm).list.slice(0, 10).map((s) => ({ key: s.seg, label: s.seg, sub: `${nfmt(s.rnt)} of ${nfmt(s.tot)} Rx`, v: s.shr || 0, max: 1, text: pctS(s.shr), tip: `${s.seg}: RNT ${nfmt(s.rnt)} of ${nfmt(s.tot)} Rx (${pctS(s.shr)})` }));
-  const filt = [dsm ? `${dsm} ${dsmName(dsm)}` : "", ing ? ing : ""].filter(Boolean).join(" · ") || "All DSMs · all molecules";
+  const filt = [dsm ? `${dsm} ${dsmName(dsm)}` : state.rsm ? `${rsmShort(state.rsm)} region` : "", ing ? ing : ""].filter(Boolean).join(" · ") || "All DSMs · all molecules";
   return `<div class="qq">
+    ${!dsm && !state.rsm ? rxRsmTable(ing) : ""}
     <div class="qq-grid">
       <div class="qq-left">
         <div class="summary q7">
@@ -2097,10 +2139,10 @@ function buildP4() {
           <div class="kpi"><div class="k">Prescribing RNT</div><div class="v">${nfmt(rntDocs.size)}</div><div class="kd">${docs.size ? pctS(rntDocs.size / docs.size) : "–"} of prescribers</div></div>
           <div class="kpi"><div class="k">RNT is #1</div><div class="v">${no1}<small> of ${terr.length}</small></div><div class="kd">${dsm ? "PSO territories" : "DSM territories"} (type 1 Rx)</div></div>
         </div>
-        <div class="qcard"><div class="board-h"><h3>RNT share by molecule</h3><span>${state.ingAll ? "All molecules" : "ACC TOP 12"}${dsm ? " · " + esc(dsm) : ""} · all PRS types · click to filter the page</span></div>
+        <div class="qcard"><div class="board-h"><h3>RNT share by molecule</h3><span>${state.ingAll ? "All molecules" : "ACC TOP 12"}${dsm ? " · " + esc(dsm) : state.rsm ? " · " + rsmShort(state.rsm) + " region" : ""} · all PRS types · click to filter the page</span></div>
           <div class="rxwide">${hbarList(state.ingAll ? ingRows : ingRows.filter((r) => top.has(r.key.toUpperCase())), { click: "rxing", on: ing })}</div>
           <div><button class="linkbtn" data-ingall>${state.ingAll ? "Show ACC TOP 12 molecules only" : `Show all ${ingRows.length} molecules`}</button></div></div>
-        <div class="qcard"><div class="board-h"><h3>RNT share by ${dsm ? "PSO territory · " + esc(dsm) : "DSM territory"}</h3><span>PRS type 1${dsm ? "" : " · click a DSM to filter the page"}</span></div>
+        <div class="qcard"><div class="board-h"><h3>RNT share by ${dsm ? "PSO territory · " + esc(dsm) : "DSM territory" + (state.rsm ? " · " + rsmShort(state.rsm) + " region" : "")}</h3><span>PRS type 1${dsm ? "" : " · click a DSM to filter the page"}</span></div>
           <div class="qpair">${hbarList(terrRows.slice(0, half), dsm ? {} : { click: "rxdsm", on: dsm })}${hbarList(terrRows.slice(half), dsm ? {} : { click: "rxdsm", on: dsm })}</div></div>
       </div>
       <div class="qq-right">
@@ -2122,6 +2164,7 @@ function buildP4RS() {
   const row = (x, pso) => `<tr><td class="code">${esc(x.dsm)}</td>${pso ? `<td class="code">${esc(x.pso)}</td>` : ""}<td class="num">${nfmt(x.rnt)}</td><td class="num">${nfmt(x.tot)}</td><td class="num">${pctS(x.shr)}</td><td class="rxbc">${shareBar(x.shr)}</td><td class="num">${rankPill(x.rank)}</td></tr>`;
   return `<div class="qq">${rxBack()}
     <p class="muted">Counts prescriptions with PRS_TYPE = 1 in ACC PSO territories. RNT RANK = Renata's rank by Rx count against every other company in the same territory (1 = highest; ties share a rank).</p>
+    ${!state.dsm && !state.rsm ? rxRsmTable("") : ""}
     <div class="qpair rxpair">
       <div class="qcard"><div class="board-h"><h3>ACC DSM-level summary</h3><span>${S.dsms.length} DSM${S.dsms.length === 1 ? "" : "s"}</span></div>
         <div class="qwrap"><div class="tablebox rxscroll"><table class="qmini rxt"><thead><tr><th>ACC DSM</th><th class="num">RNT Rx</th><th class="num">Total Rx</th><th class="num">RNT %SHR</th><th></th><th class="num">Rank</th></tr></thead>
@@ -2211,6 +2254,7 @@ function trIngSet(tab, ing) {
 // one pass over the months: totals per key (area rows) and per month
 function trCompute(tab, ing, area) {
   const ok = trIngSet(tab, ing), P = TR.dict.pso, months = trMonths();
+  const grp = rsmGroups(), RG = P.map(([p, d]) => (p ? grp.find((g) => rsmIs(rsmOf(p, d), g)) || "" : ""));   // region of each PSO
   const cell = () => ({ r: 0, t: 0 });
   const rows = new Map(), add = (key, mi, r, t) => { let o = rows.get(key); if (!o) { o = { m: months.map(cell), y: cell() }; rows.set(key, o); } o.m[mi].r += r; o.m[mi].t += t; o.y.r += r; o.y.t += t; };
   months.forEach((mk, mi) => {
@@ -2220,6 +2264,8 @@ function trCompute(tab, ing, area) {
       add("NAT", mi, r, t);
       add(acc ? "ACC" : "NON", mi, r, t);
       if (!acc) continue;
+      if (RG[pi]) add("R:" + RG[pi], mi, r, t);
+      if (state.rsm && RG[pi] !== state.rsm) continue;
       add("D:" + d, mi, r, t);
       if (area && area !== "__NAT" && d === area) add("P:" + p, mi, r, t);
     }
@@ -2230,7 +2276,7 @@ const trShare = (c) => (c && c.t ? c.r / c.t : null);
 const trPct = (v) => (v == null ? "–" : (v * 100).toFixed(1) + "%");
 const trPP = (v) => (v == null ? "" : `${v >= 0 ? "▲" : "▼"} ${Math.abs(v * 100).toFixed(1)} pts`);
 const psoNames = () => { const m = {}; Object.keys(DATA.months).sort().forEach((k) => DATA.months[k].psos.forEach((p) => (m[p.p] = p.n))); return m; };
-const trAreaName = (a) => (a === "" ? "Accela National" : a === "__NAT" ? "NATIONAL" : `${a} · ${dsmName(a)}`);
+const trAreaName = (a) => (a === "" ? (state.rsm ? `${state.rsm === "REST" ? "" : "Region "}${rsmTitle(state.rsm)}` : "Accela National") : a === "__NAT" ? "NATIONAL" : `${a} · ${dsmName(a)}`);
 
 // two-line chart: the selection (accent) and a reference line (muted, dashed)
 function trLine(months, main, ref, refName) {
@@ -2260,8 +2306,9 @@ function buildTrend() {
   if (!months.length) return `<div class="nodata"><b>No trend data yet</b>Upload a 4P FINAL raw file in the Upload Center.</div>`;
   const tab = TR_TABS.find((t) => t.id === state.trTab) || TR_TABS[0], area = state.trArea, ing = state.trIng;
   const C = trCompute(tab.id, ing, area), get = (k) => C.rows.get(k);
-  const mainKey = area === "" ? "ACC" : area === "__NAT" ? "NAT" : "D:" + area;
-  const refKey = area === "" ? "NAT" : "ACC", refName = area === "" ? "NATIONAL" : "Accela National";
+  const reg = state.rsm;
+  const mainKey = area === "" ? (reg ? "R:" + reg : "ACC") : area === "__NAT" ? "NAT" : "D:" + area;
+  const refKey = area === "" && !reg ? "NAT" : "ACC", refName = area === "" && !reg ? "NATIONAL" : "Accela National";
   const M = get(mainKey), Rf = get(refKey);
   const ms = months.map((_, i) => trShare(M && M.m[i])), rs = months.map((_, i) => trShare(Rf && Rf.m[i]));
   const li = months.length - 1, pi = li - 1;
@@ -2293,7 +2340,12 @@ function buildTrend() {
       body.push(row("gt", "NATIONAL", "Accela areas + areas with no ACC PSO", get("NAT")));
       body.push(row("sub", "Accela National", "all ACC PSO territories", get("ACC")));
       body.push(row("sub", "Non-Accela areas", "rows with no ACC PSO", get("NON")));
+    } else if (reg) {
+      firstCol = "DSM";
+      body.push(row("gt", `${rsmShort(reg)} region`, rsmWho(reg), get("R:" + reg)));
+      body.push(row("ref", "Accela National", "", get("ACC")));
     } else body.push(row("gt", "Accela National", "all ACC PSO territories", get("ACC")));
+    if (!reg) rsmGroups().forEach((r) => body.push(row("sub", `<button class="linkbtn" data-rsmgo="${r}">${rsmShort(r)} region</button>`, rsmWho(r), get("R:" + r))));
     dsmKeys.forEach((d) => body.push(row("", `<span class="code">${esc(d)}</span>`, dsmName(d), get("D:" + d))));
   }
   const lastName = MONTH_LONG[+months[li].slice(5) - 1];
@@ -2307,9 +2359,9 @@ function buildTrend() {
       <div class="kpi"><div class="k">vs ${refName}</div><div class="v">${ytd == null || trShare(Rf && Rf.y) == null ? "–" : trPP(ytd - trShare(Rf.y)).replace(" pts", "")}<small> pts</small></div><div class="kd">${refName} ${trPct(trShare(Rf && Rf.y))} in 2026</div></div>
     </div>
     <div class="qcard"><div class="board-h"><h3>Monthly RNT product share · ${esc(trAreaName(area))}</h3>
-      <span class="trleg"><i class="sw"></i>${esc(area === "" ? "Accela National" : area === "__NAT" ? "NATIONAL" : area)}<i class="sw ref"></i>${refName}</span></div>
+      <span class="trleg"><i class="sw"></i>${esc(area === "" ? (reg ? rsmShort(reg) + " region" : "Accela National") : area === "__NAT" ? "NATIONAL" : area)}<i class="sw ref"></i>${refName}</span></div>
       ${trLine(months, ms, rs, refName)}</div>
-    <div class="qcard"><div class="board-h"><h3>${area && area !== "__NAT" ? `PSO-wise share · ${esc(area)}` : "Area-wise share"}</h3><span>Darker green = higher share · hover a cell for the Rx counts</span></div>
+    <div class="qcard"><div class="board-h"><h3>${area && area !== "__NAT" ? `PSO-wise share · ${esc(area)}` : reg ? `DSM-wise share · ${rsmShort(reg)} region` : "Area-wise share"}</h3><span>Darker green = higher share · hover a cell for the Rx counts</span></div>
       <div class="qwrap"><div class="tablebox rxtall"><table class="qmini rxt trt"><thead><tr><th>${firstCol}</th>${months.map((m) => `<th class="num">${trMon(m).toUpperCase()}</th>`).join("")}<th class="num">YEAR 2026</th><th class="num">vs ${trMon(months[Math.max(0, pi)])}</th></tr></thead>
       <tbody>${body.join("")}</tbody></table></div></div></div>
     <p class="muted">Source: ${esc((TR.months[months[li]] || {}).src || "")}${months.length > 1 ? "" : ""} · months update when a 4P FINAL raw file is uploaded.</p>
@@ -2595,9 +2647,9 @@ const prDoc = (i) => PR.dict.doc[i];
 const prPsos = (r) => [...r.psos].map((p) => PR.dict.pso[p]).sort().join(", ");
 const prScope = (ignoreIng) => {
   const D = PR.dict, dI = state.prDsm ? D.dsm.findIndex((x) => x[0] === state.prDsm) : -1, pI = state.prPso ? D.pso.indexOf(state.prPso) : -1, iI = state.prIng && !ignoreIng ? D.ing.indexOf(state.prIng) : -1;
-  return PRX.rows.filter((r) => (dI < 0 || r.dsm === dI) && (pI < 0 || r.psos.has(pI)) && (iI < 0 || r.ing === iI));
+  return PRX.rows.filter((r) => dsmInRsm(D.dsm[r.dsm][0], state.rsm) && (dI < 0 || r.dsm === dI) && (pI < 0 || r.psos.has(pI)) && (iI < 0 || r.ing === iI));
 };
-const prAreaName = () => (state.prPso ? `PSO ${state.prPso}` : state.prDsm ? prDsmName(PR.dict.dsm.findIndex((x) => x[0] === state.prDsm)) : "Accela National");
+const prAreaName = () => (state.prPso ? `PSO ${state.prPso}` : state.prDsm ? prDsmName(PR.dict.dsm.findIndex((x) => x[0] === state.prDsm)) : state.rsm ? `${state.rsm === "REST" ? "" : "Region "}${rsmTitle(state.rsm)}` : "Accela National");
 const prIngName = () => (state.prIng ? prTitle(state.prIng) : "All 13 molecules");
 const prShare = (r, t) => (t ? (r / t) * 100 : NaN);
 const prPct = (v) => (isFinite(v) ? v.toFixed(v < 10 && v > 0 ? 1 : 0) + "%" : "–");
@@ -2635,6 +2687,22 @@ function prDoctors(rows) {
 }
 const prKpis = (list) => `<div class="summary prk">${list.map(([k, v, n, cls]) => `<div class="kpi ${cls || ""}"><div class="k">${k}</div><div class="v">${v}</div>${n ? `<div class="kd">${n}</div>` : ""}</div>`).join("")}</div>`;
 
+// Region comparison (v5.4): RSM regions nationally, DSM teams inside a region
+function prUnits() {
+  if (state.prDsm || !rsmGroups().length) return "";
+  const rows = prScope(), D = PR.dict, reg = !!state.rsm;
+  const line = (rr) => { const T = rr.reduce((a, r) => a + r.t26, 0), R = rr.reduce((a, r) => a + r.r26, 0), T0 = rr.reduce((a, r) => a + r.t25, 0), R0 = rr.reduce((a, r) => a + r.r25, 0), p1 = rr.filter((r) => r.pri === 1);
+    const s = prShare(R, T), dd = s - prShare(R0, T0);
+    return `<td class="num">${nfmt(new Set(rr.filter((r) => r.t26 > 0).map((r) => r.doc)).size)}</td><td class="num">${nfmt(T)}</td><td class="num">${nfmt(R)}</td><td class="num"><b>${prPct(s)}</b></td><td class="num">${isFinite(dd) ? `<span class="${dd >= 0 ? "up" : "down"}">${dd >= 0 ? "▲" : "▼"} ${Math.abs(dd).toFixed(1)}</span>` : "–"}</td>
+      <td class="num">${nfmt(new Set(p1.map((r) => r.doc)).size)}</td><td class="num">${nfmt(p1.reduce((a, r) => a + r.c26, 0))}</td><td class="num">${nfmt(new Set(rr.filter((r) => r.seg === 3 || r.seg === 12).map((r) => r.doc)).size)}</td>`; };
+  const units = reg ? D.dsm.map((x, i) => ({ k: x[0], name: DATA.dsms[x[0]] || "", rr: rows.filter((r) => r.dsm === i), at: `data-prdsm="${esc(x[0])}"` })).filter((u) => u.rr.length)
+    : rsmGroups().map((g) => ({ k: rsmShort(g), name: rsmWho(g), rr: rows.filter((r) => dsmInRsm(D.dsm[r.dsm][0], g)), at: `data-rsmgo="${g}"` }));
+  return `<div class="qcard"><div class="board-h"><h3>${reg ? `DSM teams · ${rsmShort(state.rsm)} region` : "RSM regions"}</h3><span>${esc(prIngName())} · tap a row to open it</span></div>
+    <div class="qwrap"><div class="tablebox"><table class="qmini rsmq"><thead><tr><th>${reg ? "DSM" : "Region"}</th><th>${reg ? "Name" : "RSM"}</th><th class="num">Doctors</th><th class="num">Molecule Rx</th><th class="num">RNT Rx</th><th class="num">RNT share</th><th class="num">vs 2025 (pts)</th><th class="num">P1 doctors</th><th class="num">P1 Rx to competitors</th><th class="num">Lost doctors</th></tr></thead>
+    <tbody>${units.map((u) => `<tr class="rsm-row" ${u.at} tabindex="0"><td class="code"><b>${esc(u.k)}</b></td><td>${esc(u.name)}</td>${line(u.rr)}</tr>`).join("")}</tbody>
+    <tfoot><tr><td></td><td>${reg ? "Region total" : "Accela total"}</td>${line(rows)}</tr></tfoot></table></div></div></div>`;
+}
+
 // ---------- 1. Overview ----------
 function buildPOV() {
   if (!PRX) return prNoData();
@@ -2653,6 +2721,7 @@ function buildPOV() {
   return `<div class="pr">
     ${prHead()}
     ${prKpis([["Prescribing doctors", nfmt(adocs.length), `of ${nfmt(docs.length)} doctors in the data`], ["Molecule Rx", nfmt(T), `2025 (${esc(PR.basePeriod)}): ${nfmt(T25)}`], ["RNT Rx · share", `${nfmt(R)} <small>${prPct(prShare(R, T))}</small>`, `2025 share ${prPct(prShare(R25, T25))}`], ["P1 · must-work doctors", nfmt(p1.docs), `${nfmt(p1.c)} of their Rx go to competitors`, "hot"]])}
+    ${prUnits()}
     <div class="qq-grid">
       <div class="qcard"><div class="board-h"><h3>Priority ladder</h3><span>Doctors by their top priority · click to open the list</span></div>
         <div class="prladder">${pri.map((x) => `<button class="prrung" data-prpri="${x.p}">
@@ -3234,8 +3303,8 @@ document.addEventListener("click", (e) => {
   const to = go.dataset.pfgo, arg = go.dataset.pfarg || "", dsm = state.pfDsm, pso = state.pfPso;
   if (to === "ffs") { state.sec = "sales"; state.sub = "ffs"; state.rsm = state.pfRsm || ""; state.dsm = dsm; state.month = LATEST; }
   else if (to === "pbt") { state.sec = "sales"; state.sub = "pbt"; state.rsm = state.pfRsm || ""; state.dsm = dsm || state.dsm; state.pbMonth = PB_LATEST; if (arg) state.brand = arg; }
-  else if (to === "p4rs") { state.sec = "rx"; state.sub = "p4rs"; state.dsm = dsm; }
-  else if (to === "ptl") { state.sec = "pres"; state.sub = "ptl"; state.prDsm = dsm; state.prPso = pso; state.prIng = arg; state.prPris = state.pfFPris.slice(); state.prSeg = 0; state.prMore = 0; }
+  else if (to === "p4rs") { state.sec = "rx"; state.sub = "p4rs"; state.rsm = state.pfRsm || ""; state.dsm = dsm; }
+  else if (to === "ptl") { state.sec = "pres"; state.sub = "ptl"; state.rsm = state.pfRsm || ""; state.prDsm = dsm; state.prPso = pso; state.prIng = arg; state.prPris = state.pfFPris.slice(); state.prSeg = 0; state.prMore = 0; }
   else return;
   state.open = null; render(); window.scrollTo(0, 0);
 });
@@ -3252,7 +3321,7 @@ const pfEntry = () => `<button class="pf-entry" type="button" data-pfopen>
   <span class="pf-entry-go">Let's ride <span class="pf-go-ar" aria-hidden="true">→</span></span></button>`;
 document.addEventListener("click", (e) => { if (e.target.closest("[data-pfopen]")) { state.view = "pf"; state.sec = state.sub = state.open = null; render(); window.scrollTo(0, 0); } });
 // doctor links inside Pathfinder open the profile in this DSM / PSO's scope
-document.addEventListener("click", (e) => { const d = e.target.closest("#pf [data-prdoc]"); if (d) { state.prDsm = state.pfDsm; state.prPso = state.pfPso; } }, true);
+document.addEventListener("click", (e) => { const d = e.target.closest("#pf [data-prdoc]"); if (d) { state.rsm = state.pfRsm || ""; state.prDsm = state.pfDsm; state.prPso = state.pfPso; } }, true);
 (function () {
   const st = document.createElement("style"); st.id = "pf-css";
   st.textContent = `
@@ -3443,6 +3512,13 @@ function renderReport() { navTrack(); if (state.view === "pf" && !state.sec) { r
   $('label[for="dsm"]').textContent = isTR ? "Area" : "DSM";
   $('label[for="ing"]').textContent = isTR || isPR ? "Molecule" : "Molecule (ING)";
   $("#report").classList.toggle("is-pb", isPB);
+  const showRsm = !isAPD && rsmGroups().length > 0;
+  $("#rsm-f").hidden = !showRsm;
+  if (state.rsm && !rsmGroups().includes(state.rsm)) state.rsm = "";
+  if (showRsm) {
+    rsel.innerHTML = `<option value="">All RSMs (Accela)</option>` + rsmGroups().map((r) => `<option value="${r}">${esc(rsmTitle(r))}</option>`).join("");
+    rsel.value = state.rsm;
+  }
   let mk, has, running, upto;
   if (isPB) {
     if (!state.pbMonth) state.pbMonth = PB_LATEST || LATEST;
@@ -3454,14 +3530,14 @@ function renderReport() { navTrack(); if (state.view === "pf" && !state.sec) { r
     mk = state.pbMonth; has = !!pbData(mk); running = pbRunning(mk); upto = pbUpTo(mk);
   } else if (isQQ) {
     const qd = [...new Set(Object.values(QIC.months).flatMap((m) => m.rows.map((r) => r[0])))];
-    if (dsel.dataset.mode !== "qq") { dsel.innerHTML = dsmOptions(qd); dsel.dataset.mode = "qq"; }
+    if (dsel.dataset.mode !== "qq:" + state.rsm) { dsel.innerHTML = dsmOptions(qd); dsel.dataset.mode = "qq:" + state.rsm; }
     const opts = []; for (let m = Q_LATEST && Q_LATEST > "2026-12" ? Q_LATEST : "2026-12"; m >= Q_FIRST; m = addMonthsQ(m, -1)) opts.push(m);
     msel.innerHTML = opts.map((m) => `<option value="${m}">${monthLabel(m)}${QIC.months[m] ? "" : " (no data yet)"}</option>`).join("");
     mk = qMonthOrDefault(); has = !!mk;
   } else if (isPR) {
     if (PR) {
-      if (dsel.dataset.mode !== "pres") { dsel.innerHTML = `<option value="">All DSMs (Accela)</option>` + PR.dict.dsm.map(([c]) => `<option value="${c}">${c} · ${esc(DATA.dsms[c] || "")}</option>`).join(""); dsel.dataset.mode = "pres"; }
-      dsel.value = state.prDsm;
+      if (dsel.dataset.mode !== "pres:" + state.rsm) { dsel.innerHTML = `<option value="">${state.rsm ? "Whole region" : "All DSMs (Accela)"}</option>` + PR.dict.dsm.filter(([c]) => dsmInRsm(c, state.rsm)).map(([c]) => `<option value="${c}">${c} · ${esc(DATA.dsms[c] || "")}</option>`).join(""); dsel.dataset.mode = "pres:" + state.rsm; }
+      dsel.value = state.prDsm; if (dsel.value !== state.prDsm) { state.prDsm = ""; state.prPso = ""; dsel.value = ""; $("#pso-f").hidden = true; }
       if (state.prDsm) { const dI = PR.dict.dsm.findIndex((x) => x[0] === state.prDsm); const ps = [...new Set(PRX.rows.filter((r) => r.dsm === dI).flatMap((r) => [...r.psos]))].map((p) => PR.dict.pso[p]).sort();
         if (!ps.includes(state.prPso)) state.prPso = ""; $("#pso").innerHTML = `<option value="">All PSOs of ${esc(state.prDsm)}</option>` + ps.map((p) => `<option>${esc(p)}</option>`).join(""); $("#pso").value = state.prPso; }
       isel.innerHTML = `<option value="">All 13 molecules</option>` + PR.dict.ing.map((x) => `<option value="${esc(x)}">${esc(prTitle(x))}</option>`).join(""); isel.value = state.prIng;
@@ -3473,10 +3549,10 @@ function renderReport() { navTrack(); if (state.view === "pf" && !state.sec) { r
       [...ks].reverse().map((x) => `<option value="${x}">${monthLabel(x)}${apdRunning(x) ? " (running)" : " (month end)"}</option>`).join("");
     if (state.apdMonth) msel.value = state.apdMonth;
   } else if (isTR) {
-    if (dsel.dataset.mode !== "trend") {
-      const ds = [...new Set(TR.dict.pso.map((p) => p[1]).filter(Boolean))].sort();
-      dsel.innerHTML = `<option value="">Accela National</option><option value="__NAT">NATIONAL</option>` + ds.map((c) => `<option value="${c}">${c} · ${esc(DATA.dsms[c] || "")}</option>`).join("");
-      dsel.dataset.mode = "trend";
+    if (dsel.dataset.mode !== "trend:" + state.rsm) {
+      const ds = [...new Set(TR.dict.pso.map((p) => p[1]).filter(Boolean))].filter((c) => dsmInRsm(c, state.rsm)).sort();
+      dsel.innerHTML = (state.rsm ? `<option value="">Whole region</option>` : `<option value="">Accela National</option><option value="__NAT">NATIONAL</option>`) + ds.map((c) => `<option value="${c}">${c} · ${esc(DATA.dsms[c] || "")}</option>`).join("");
+      dsel.dataset.mode = "trend:" + state.rsm;
     }
     const up = (x) => x.toUpperCase(), top = new Set(DATA.rxTop.map(up)), inh = new Set(DATA.trInh.map(up));
     const ings = TR.dict.ing.filter((x) => (state.trTab !== "t12" || top.has(up(x))) && (state.trTab !== "inh" || inh.has(up(x)))).sort(rxCmp);
@@ -3486,7 +3562,7 @@ function renderReport() { navTrack(); if (state.view === "pf" && !state.sec) { r
   } else if (isRX) {
     if (RX) {
       const ds = [...new Set(RXD.pso.map((p) => p[1]).filter(Boolean))];
-      if (dsel.dataset.mode !== "rx") { dsel.innerHTML = dsmOptions(ds); dsel.dataset.mode = "rx"; }
+      if (dsel.dataset.mode !== "rx:" + state.rsm) { dsel.innerHTML = dsmOptions(ds); dsel.dataset.mode = "rx:" + state.rsm; }
       const ings = sub.id === "p4pres" ? RXD.ing.filter((x) => rxTopSet().has(x.toUpperCase())) : RXD.ing;
       const sorted = [...ings].sort(rxCmp);
       if (state.ing && !sorted.includes(state.ing)) state.ing = "";
@@ -3497,13 +3573,7 @@ function renderReport() { navTrack(); if (state.view === "pf" && !state.sec) { r
     fillMonths(DATA.months, LATEST, isRunning);
     mk = state.month; has = !!dataFor(mk); running = isRunning(mk); upto = upToText(mk);
   }
-  const showRsm = isSales && rsmGroups().length > 0;
-  $("#rsm-f").hidden = !showRsm;
-  if (!showRsm) state.rsm = "";
-  if (showRsm) {
-    if (state.rsm && !rsmGroups().includes(state.rsm)) state.rsm = "";
-    rsel.innerHTML = `<option value="">All RSMs (Accela)</option>` + rsmGroups().map((r) => `<option value="${r}">${esc(rsmTitle(r))}</option>`).join("");
-    rsel.value = state.rsm;
+  if (showRsm && isSales) {
     const src = isPB ? (pbData(state.pbMonth) || { psos: [] }) : (dataFor(state.month) || dataFor(LATEST) || { psos: [] });
     const codes = state.rsm ? [...new Set(src.psos.filter((p) => inRsm(p, state.rsm)).map((p) => p.d))] : [...Object.keys(DATA.dsms), ...src.psos.map((p) => p.d)];
     dsel.innerHTML = (state.rsm ? `<option value="">Whole region</option>` : `<option value="">All DSMs (Accela)</option>`) + [...new Set(codes)].sort().map((c) => `<option value="${c}">${c} · ${esc(DATA.dsms[c] || "")}</option>`).join("");
@@ -3520,6 +3590,7 @@ function renderReport() { navTrack(); if (state.view === "pf" && !state.sec) { r
     : !isSales ? "" : !has ? `<span class="badge end">${monthLabel(mk)} · no data yet</span>`
     : running ? `<span class="badge run"><i></i>Running month · ${monthLabel(mk)} · ${upto}</span>`
     : `<span class="badge end">Month end · ${monthLabel(mk)}</span>`;
+  $("#sections").before(controls);
   $("#report").innerHTML = `<div class="rhead"><div>
       <div class="crumb"><button class="home-link" data-home>Home</button> / ${s.title} / ${esc(sub.title)}</div>
       <h2>${esc(r.heading())}</h2>${badge}</div><div id="ctl-slot"></div></div>${r.build()}`;
